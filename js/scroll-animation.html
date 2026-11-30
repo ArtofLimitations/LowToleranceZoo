@@ -1,0 +1,124 @@
+<div class="scroll-wrapper">
+  <button class="toggle-btn" onclick="document.querySelector('.parchment-scroll').classList.toggle('open')">
+    Toggle Scroll
+  </button>
+
+  <div class="parchment-scroll open">
+    <div class="scroll-body">
+      <h2>Royal Proclamation</h2>
+      <p>
+        By order of the realm, this parchment unrolls smoothly from the center
+        outward without distorting or reflowing the text inside.
+      </p>
+      <p>
+        Click the button above to roll it back up or unroll it again.
+      </p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .scroll-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    padding: 40px 20px;
+    font-family: Georgia, serif;
+  }
+
+  .toggle-btn {
+    padding: 10px 20px;
+    font-size: 1rem;
+    cursor: pointer;
+    background: #4a3520;
+    color: #f4e8d1;
+    border: none;
+    border-radius: 6px;
+  }
+
+  /* Main container */
+  .parchment-scroll {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    /* Smooth unrolling curve */
+    --unroll-speed: 0.75s;
+    --unroll-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Top & bottom rolled scroll rods */
+  .parchment-scroll::before,
+  .parchment-scroll::after {
+    content: "";
+    position: absolute;
+    left: -6px;
+    right: -6px;
+    height: 18px;
+    background: linear-gradient(
+      to bottom,
+      #353535 0%,
+      #5c5c5c 35%,
+      #585858 75%,
+      #1a1a1a 100%
+    );
+    border-left: 2px solid #20201e;
+    border-right: 2px solid #20201e;
+    border-radius:4px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+    z-index: 2;
+    transition: top var(--unroll-speed) var(--unroll-ease),
+                bottom var(--unroll-speed) var(--unroll-ease);
+  }
+
+  /* Closed state: rods meet in the middle */
+  .parchment-scroll::before {
+    top: calc(50% - 18px);
+  }
+  .parchment-scroll::after {
+    bottom: calc(50% - 18px);
+  }
+
+  /* Open state: rods move to top and bottom edges */
+  .parchment-scroll.open::before {
+    top: -9px;
+  }
+  .parchment-scroll.open::after {
+    bottom: -9px;
+  }
+
+  /* Parchment paper body */
+  .scroll-body {
+    /*background: radial-gradient(circle at center, #464646 0%, #222222 100%);*/
+    background-color: #20201e;
+    color: #f18825;
+    padding: 36px 32px;
+    border-left: 2px solid #291c02;
+    border-right: 2px solid #291c02;
+    height: 400px;
+    box-shadow:
+      inset 0 18px 20px -12px rgba(92, 62, 24, 0.35),
+      inset 0 -18px 20px -12px rgba(92, 62, 24, 0.35),
+      0 12px 28px rgba(0, 0, 0, 0.18);
+
+    /* Closed state: clipped to the center line */
+    clip-path: inset(50% 0 50% 0);
+    transition: clip-path var(--unroll-speed) var(--unroll-ease);
+  }
+
+  /* Open state: fully unclipped */
+  .parchment-scroll.open .scroll-body {
+    clip-path: inset(0% 0 0% 0);
+  }
+
+  .scroll-body h2 {
+    margin-top: 0;
+    text-align: center;
+    border-bottom: 1px solid rgba(59, 40, 22, 0.2);
+    padding-bottom: 10px;
+  }
+
+  .scroll-body p:last-child {
+    margin-bottom: 0;
+  }
+</style>

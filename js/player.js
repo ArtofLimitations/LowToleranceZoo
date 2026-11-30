@@ -88,6 +88,8 @@ let player = structuredClone(defaultPlayerStats); // Player object
 let playerStats = structuredClone(defaultPlayerStats);
 //let stats = playerStats;
 const stepSize = player.stepSize;    // Step size for player movement
+let mouseNavigation = null;
+const mouseNavigationRetryInterval = 350;
 
 // Resolve the currently equipped weapon to a concrete config with safe defaults
 function getEquippedWeaponConfig() {
@@ -498,7 +500,7 @@ function executeObjectCommand(obj, command) {
             break;
         case "scroll":
             gamePaused = true;
-            showScrollBox(command.title, command.lines, obj);
+            showScrollBox(command.lines, obj);
             break;
         case "status":
             // Use the object's style (set via #message on that object)
@@ -943,7 +945,7 @@ function executeObjectCommand(obj, command) {
                         ? command.args.slice(eqIndex + 1).join(" ").replace(/^"|"$/g, '')
                         : command.args.slice(1).join(" ").replace(/^"|"$/g, '');
                     scriptGlobals[varName] = value;
-                    console.log(`Global variables:`, scriptGlobals);
+                    //console.log(`Global variables:`, scriptGlobals);
                     break;
                 }
                 case "set": { // #set flagName
@@ -1317,6 +1319,7 @@ function executeObjectCommand(obj, command) {
                     break;
                 }
                 case "nightmode":
+                case "nightMode":
                     nightMode = !nightMode;
                     //set current board setting to nightmode
                     boardData[currentBoard].settings.nightMode = nightMode;
@@ -1455,10 +1458,6 @@ function executeObjectCommand(obj, command) {
                 }
             }
             break;
-        case "scroll":
-            gamePaused = true;
-            showScrollBox(command.title, command.lines, obj);
-            break;
         case "text":
             gamePaused = true; // Pause the game loop
             showDialog(command.text, obj);
@@ -1585,6 +1584,27 @@ function handlePlayerInteraction(tileKey, labelType) {
     }
 }
 
+function handlePlayerObjectTouch(tileKey) {
+    const obj = placedObjects[tileKey];
+    if (!obj || obj.locked) return;
+
+    if (obj.labels && (obj.labels[':step'] || obj.labels[':collect'])) {
+        if (obj.labels[':step']) runImmediateLabel(obj, ':step');
+        else runImmediateLabel(obj, ':collect');
+        return;
+    }
+
+    if (!player.justInteracted) handlePlayerInteraction(tileKey, ':touch');
+}
+
+function handlePlayerSignTouch(tileKey) {
+    const sign = placedSprites[tileKey];
+    if (!sign || sign.type !== 'sign') return;
+
+    gamePaused = true;
+    showDialog((sign.data?.script || '').replace(/(?:\r\n|\r|\n)/g, '<br>'));
+}
+
 function runImmediateLabel(obj, labelType) {
     let labelKey = labelType.startsWith(":") ? labelType : ":" + labelType;
     let index = resolveLabel(obj, labelKey);
@@ -1685,86 +1705,212 @@ function jumpToLabel(obj, label) {
 
 // Paginated text that appears in the dialog box (or bubble)
 
-function showScrollBox(title, lines, object = null) {
+function showScrollBox(lines, object = null) {
     const scrollBox = document.getElementById('scroll-box');
     const titleElement = document.getElementById('scroll-box-title');
     const content = document.getElementById('scroll-box-content');
-    if (!scrollBox || !titleElement || !content) {
+    const linesElement = document.getElementById('scroll-box-lines');
+    const statusElement = document.getElementById('scroll-box-status');
+    const panel = scrollBox?.querySelector('.scroll-box-panel');
+    if (!scrollBox || !titleElement || !content || !linesElement || !statusElement || !panel) {
         console.warn('Scroll box elements are missing.');
         gamePaused = false;
         requestAnimationFrame(animateGame);
         return;
     }
 
-    const scrollLines = Array.isArray(lines) && lines.length
-        ? lines
-        : [''];
+    if (!Array.isArray(lines)) {
+        console.error('Scrollbox script is missing its line entries.', object);
+        gamePaused = false;
+        requestAnimationFrame(animateGame);
+        return;
+    }
+
+    let scrollLines = [];
+    let rowElements = [];
+    let spacerElement = null;
     let currentIndex = 0;
-    let inputBlocked = true;
-    let active = true;
-
-    titleElement.textContent = title || (object?.name) || '';
-    content.innerHTML = '';
-
-    const rowElements = scrollLines.map((text, index) => {
-        const row = document.createElement('div');
-        row.className = 'scroll-box-line';
-        row.dataset.index = String(index);
-        row.textContent = text;
-        row.addEventListener('mouseenter', () => setCurrent(index));
-        row.addEventListener('click', (event) => {
-            event.preventDefault();
-            setCurrent(index);
-        });
-        content.appendChild(row);
-        return row;
-    });
+    let closing = false;
+    let closeTimer = null;
 
     function setCurrent(index) {
-        if (!active) return;
         currentIndex = Math.max(0, Math.min(rowElements.length - 1, index));
         rowElements.forEach((row, rowIndex) => {
             row.classList.toggle('current', rowIndex === currentIndex);
+            row.setAttribute('aria-selected', String(rowIndex === currentIndex));
         });
-        rowElements[currentIndex]?.scrollIntoView({ block: 'nearest' });
+        statusElement.textContent = '';
+
+        const currentRow = rowElements[currentIndex];
+        if (currentRow) {
+            const contentRect = content.getBoundingClientRect();
+            const rowRect = currentRow.getBoundingClientRect();
+            const rowTop = content.scrollTop + rowRect.top - contentRect.top - content.clientTop;
+            const contentPaddingTop = parseFloat(getComputedStyle(content).paddingTop) || 0;
+            const spacerHeight = spacerElement?.getBoundingClientRect().height || 0;
+            content.scrollTop = Math.max(
+                0,
+                Math.min(rowTop - contentPaddingTop - spacerHeight, content.scrollHeight - content.clientHeight)
+            );
+        }
     }
 
-    function cleanupScrollBox() {
-        if (!active) return;
-        active = false;
-        scrollBox.style.display = 'none';
+    function renderScrollBox(nextLines) {
+        scrollLines = nextLines.length ? nextLines : [{ type: 'text', text: '' }];
+        currentIndex = 0;
+        titleElement.textContent = object?.name || 'Scrollbox';
+        statusElement.textContent = '';
+        linesElement.replaceChildren();
+
+        spacerElement = document.createElement('li');
+        spacerElement.className = 'scroll-box-spacer';
+        spacerElement.setAttribute('role', 'presentation');
+        spacerElement.setAttribute('aria-hidden', 'true');
+        linesElement.appendChild(spacerElement);
+
+        rowElements = scrollLines.map((entry, index) => {
+            const row = document.createElement('li');
+            row.className = 'scroll-box-line';
+            row.setAttribute('role', 'option');
+            row.setAttribute('aria-selected', 'false');
+            row.textContent = entry.text || '\u00a0';
+
+            if (entry.type === 'link') {
+                row.classList.add('link');
+                row.setAttribute('aria-label', `Link: ${entry.text}. Press Space or Enter to follow.`);
+            }
+
+            // Mouse navigation
+            row.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setCurrent(index);
+                if (entry.type === 'link') followCurrentLink();
+                content.focus();
+            });
+            linesElement.appendChild(row);
+            return row;
+        });
+
+        linesElement.style.paddingBottom = `${content.clientHeight}px`;
+        setCurrent(0);
+    }
+
+    function finishClose() {
+        scrollBox.hidden = true;
         gamePaused = false;
-        document.removeEventListener('keydown', handleKeydown);
-        document.removeEventListener('click', handleClick);
+        panel.removeEventListener('transitionend', handlePanelTransitionEnd);
+        content.removeEventListener('keydown', handleKeydown);
+        scrollBox.removeEventListener('click', handleOverlayClick);
+        if (closeTimer !== null) clearTimeout(closeTimer);
+        document.getElementById('lowToleranceCanvas')?.focus({ preventScroll: true });
         requestAnimationFrame(animateGame);
     }
 
+    function handlePanelTransitionEnd(event) {
+        if (event.target === panel && event.propertyName === 'clip-path') finishClose();
+    }
+
+    function cleanupScrollBox() {
+        if (closing) return;
+        closing = true;
+        scrollBox.classList.remove('is-open');
+        panel.addEventListener('transitionend', handlePanelTransitionEnd);
+
+        const durations = getComputedStyle(panel).transitionDuration.split(',').map(duration => {
+            const value = duration.trim();
+            return value.endsWith('ms') ? parseFloat(value) : parseFloat(value) * 1000;
+        });
+        const duration = Math.max(...durations);
+        if (duration <= 0) {
+            finishClose();
+        } else {
+            closeTimer = setTimeout(finishClose, duration + 50);
+        }
+    }
+
+    // Handle keyboard navigation and selection
     function handleKeydown(event) {
-        if (inputBlocked || !active) return;
+        if (event.key === 'F9' || event.key.toLowerCase() === 'l') { // Allow F9 or 'L' to close the scrollbox and allow loading
+            cleanupScrollBox();
+            if (event.key.toLowerCase() === 'l') gamePaused = false;
+            return;
+        }
+
+        if (closing) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
 
         if (event.key === 'ArrowUp') {
-            event.preventDefault();
             setCurrent(currentIndex - 1);
         } else if (event.key === 'ArrowDown') {
-            event.preventDefault();
             setCurrent(currentIndex + 1);
-        } else if (event.key === 'Enter' || event.key === 'Escape') {
-            event.preventDefault();
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            followCurrentLink();
+        } else if (event.key === 'Escape') {
             cleanupScrollBox();
         }
     }
 
-    function handleClick(event) {
-        if (content.contains(event.target) || titleElement.contains(event.target)) return;
-        event.preventDefault();
+    function followCurrentLink() {
+        const entry = scrollLines[currentIndex];
+        if (!entry || entry.type !== 'link') return;
+
+        if (!entry.target) {
+            cleanupScrollBox();
+            return;
+        }
+
+        if (!object) {
+            statusElement.textContent = `Cannot find label "${entry.target}" without a script object.`;
+            return;
+        }
+
+        const label = entry.target.startsWith(':') ? entry.target : `:${entry.target}`;
+        const labelIndex = resolveLabel(object, label);
+        if (labelIndex === null) {
+            statusElement.textContent = `No script label found for "${entry.target}".`;
+            return;
+        }
+
+        const destinationCommand = object.script[labelIndex];
+        if (destinationCommand?.type === 'scroll' && Array.isArray(destinationCommand.lines)) {
+            object.scriptIndex = labelIndex + 1;
+            object.waitTime = 0;
+            object.waiting = false;
+            object.resting = false;
+            renderScrollBox(destinationCommand.lines);
+            return;
+        }
+
         cleanupScrollBox();
+        object.scriptIndex = labelIndex;
+        object.waitTime = 0;
+        object.waiting = false;
+        object.resting = false;
     }
 
-    setCurrent(0);
-    scrollBox.style.display = 'flex';
-    document.addEventListener('keydown', handleKeydown);
-    document.addEventListener('click', handleClick);
-    setTimeout(() => inputBlocked = false, 300);
+    function handleOverlayClick(event) {
+        if (event.target === scrollBox) {
+            cleanupScrollBox();
+        } else if (!content.contains(event.target)) {
+            content.focus();
+        }
+    }
+
+    scrollBox.hidden = false;
+    scrollBox.classList.remove('is-open');
+    renderScrollBox(lines);
+    content.addEventListener('keydown', handleKeydown);
+    scrollBox.addEventListener('click', handleOverlayClick);
+    content.focus({ preventScroll: true });
+    scrollBox.getBoundingClientRect();
+    scrollBox.classList.add('is-open');
 }
 
 function paginateText(text, maxLength) { // Split text into pages
@@ -1803,6 +1949,7 @@ function showDialog(text, object = null) {
         dialog.setAttribute('data-object-name', object.name);
     } else {
         dialog.removeAttribute('data-object-name');
+        dialog.style.borderRadius = 0;
     }
 
     function updateDialog() {
@@ -2004,6 +2151,318 @@ function getTileAtCanvasPosition(mouseX, mouseY) {
     return { tileX, tileY };
 }
 
+function buildNavigationBlockedPositions(target, maxU, maxV, scale) {
+    const blocked = new Set();
+    const actorWidth = (player.width || tileSizeX) / tileSizeX;
+    const actorHeight = (player.height || tileSizeY) / tileSizeY;
+    const blockingTypes = new Set(['wall', 'object', 'break', 'sign', 'invisible', 'push']);
+
+    for (const key in placedSprites) {
+        const sprite = placedSprites[key];
+        if (!sprite || sprite.type === 'player') continue;
+
+        const [layer, spriteX, spriteY] = key.split(',').map(Number);
+        if (layer !== player.layer) continue;
+        if (!blockingTypes.has(sprite.type)) continue;
+
+        const spriteWidth = (sprite.width || tileSizeX) / tileSizeX;
+        const spriteHeight = (sprite.height || tileSizeY) / tileSizeY;
+        const minU = Math.max(0, Math.floor((spriteX - actorWidth) * scale) + 1);
+        const maxBlockedU = Math.min(maxU, Math.ceil((spriteX + spriteWidth) * scale) - 1);
+        const minV = Math.max(0, Math.floor((spriteY - actorHeight) * scale) + 1);
+        const maxBlockedV = Math.min(maxV, Math.ceil((spriteY + spriteHeight) * scale) - 1);
+
+        for (let u = minU; u <= maxBlockedU; u++) {
+            for (let v = minV; v <= maxBlockedV; v++) {
+                blocked.add(`${u},${v}`);
+            }
+        }
+    }
+
+    for (const key in placedPassages) {
+        const [layer, x, y] = key.split(',').map(Number);
+        if (layer !== player.layer || (x === target.tileX && y === target.tileY)) continue;
+
+        const u = Math.round(x * scale);
+        const v = Math.round(y * scale);
+        if (u >= 0 && v >= 0 && u <= maxU && v <= maxV) blocked.add(`${u},${v}`);
+    }
+
+    return blocked;
+}
+
+function getNavigationDistanceToSprite(u, v, spriteKey, sprite, step, scale, actorWidth, actorHeight) {
+    const [, spriteX, spriteY] = spriteKey.split(',').map(Number);
+    const actorLeft = u * step;
+    const actorTop = v * step;
+    const actorRight = actorLeft + actorWidth;
+    const actorBottom = actorTop + actorHeight;
+    const spriteRight = spriteX + (sprite.width || tileSizeX) / tileSizeX;
+    const spriteBottom = spriteY + (sprite.height || tileSizeY) / tileSizeY;
+    const gapX = Math.max(0, spriteX - actorRight, actorLeft - spriteRight);
+    const gapY = Math.max(0, spriteY - actorBottom, actorTop - spriteBottom);
+    const verticalOverlap = actorTop < spriteBottom && actorBottom > spriteY;
+    const horizontalOverlap = actorLeft < spriteRight && actorRight > spriteX;
+
+    if (gapX === 0 && gapY === 0 && !verticalOverlap && !horizontalOverlap) {
+        return 1 / scale;
+    }
+    return gapX + gapY;
+}
+
+function pushNavigationNode(heap, node) {
+    heap.push(node);
+    let index = heap.length - 1;
+    while (index > 0) {
+        const parentIndex = Math.floor((index - 1) / 2);
+        const parent = heap[parentIndex];
+        if (parent.f < node.f || (parent.f === node.f && parent.h <= node.h)) break;
+        heap[index] = parent;
+        index = parentIndex;
+    }
+    heap[index] = node;
+}
+
+function popNavigationNode(heap) {
+    const first = heap[0];
+    const last = heap.pop();
+    if (heap.length && last) {
+        let index = 0;
+        while (true) {
+            const leftIndex = index * 2 + 1;
+            const rightIndex = leftIndex + 1;
+            if (leftIndex >= heap.length) break;
+            let childIndex = leftIndex;
+            if (
+                rightIndex < heap.length &&
+                (heap[rightIndex].f < heap[leftIndex].f ||
+                    (heap[rightIndex].f === heap[leftIndex].f && heap[rightIndex].h < heap[leftIndex].h))
+            ) {
+                childIndex = rightIndex;
+            }
+            if (
+                last.f < heap[childIndex].f ||
+                (last.f === heap[childIndex].f && last.h <= heap[childIndex].h)
+            ) {
+                break;
+            }
+            heap[index] = heap[childIndex];
+            index = childIndex;
+        }
+        heap[index] = last;
+    }
+    return first;
+}
+
+function findMouseNavigationPath(target) {
+    const step = stepSize;
+    const scale = 1 / step;
+    const actorWidth = (player.width || tileSizeX) / tileSizeX;
+    const actorHeight = (player.height || tileSizeY) / tileSizeY;
+    const maxU = Math.floor((tilesX - actorWidth) * scale + 1e-8);
+    const maxV = Math.floor((tilesY - actorHeight) * scale + 1e-8);
+    const startU = Math.round(player.x * scale);
+    const startV = Math.round(player.y * scale);
+    const startKey = `${startU},${startV}`;
+
+    if (startU < 0 || startV < 0 || startU > maxU || startV > maxV) {
+        return { path: [], reachedTarget: false };
+    }
+
+    const blockedPositions = buildNavigationBlockedPositions(target, maxU, maxV, scale);
+    const goals = [];
+    const targetSprite = target.spriteKey ? placedSprites[target.spriteKey] : null;
+    if (targetSprite) {
+        let closestDistance = Infinity;
+        for (let u = 0; u <= maxU; u++) {
+            for (let v = 0; v <= maxV; v++) {
+                if (blockedPositions.has(`${u},${v}`)) continue;
+                const distance = getNavigationDistanceToSprite(
+                    u, v, target.spriteKey, targetSprite, step, scale, actorWidth, actorHeight
+                );
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    goals.length = 0;
+                    goals.push([u, v]);
+                } else if (distance === closestDistance) {
+                    goals.push([u, v]);
+                }
+            }
+        }
+    } else {
+        goals.push([Math.round(target.tileX * scale), Math.round(target.tileY * scale)]);
+    }
+
+    if (!goals.length) goals.push([Math.round(target.tileX * scale), Math.round(target.tileY * scale)]);
+    const goalKeys = new Set(goals.map(([u, v]) => `${u},${v}`));
+    const heuristic = (u, v) => {
+        let distance = Infinity;
+        for (const [goalU, goalV] of goals) {
+            distance = Math.min(distance, Math.abs(u - goalU) + Math.abs(v - goalV));
+        }
+        return distance;
+    };
+    const open = [];
+    const costs = new Map([[startKey, 0]]);
+    const parents = new Map();
+    const nodes = new Map([[startKey, [startU, startV]]]);
+    const closed = new Set();
+    const startH = heuristic(startU, startV);
+    pushNavigationNode(open, { u: startU, v: startV, g: 0, h: startH, f: startH });
+
+    let bestKey = startKey;
+    let bestH = startH;
+    let bestCost = 0;
+    let foundGoal = false;
+
+    while (open.length) {
+        const current = popNavigationNode(open);
+        const currentKey = `${current.u},${current.v}`;
+        if (closed.has(currentKey) || costs.get(currentKey) !== current.g) continue;
+        closed.add(currentKey);
+
+        if (
+            current.h < bestH ||
+            (current.h === bestH && current.g < bestCost)
+        ) {
+            bestKey = currentKey;
+            bestH = current.h;
+            bestCost = current.g;
+        }
+
+        if (goalKeys.has(currentKey)) {
+            bestKey = currentKey;
+            foundGoal = true;
+            break;
+        }
+
+        const neighbors = [
+            [current.u - 1, current.v],
+            [current.u + 1, current.v],
+            [current.u, current.v - 1],
+            [current.u, current.v + 1],
+        ];
+        for (const [u, v] of neighbors) {
+            if (u < 0 || v < 0 || u > maxU || v > maxV) continue;
+            const key = `${u},${v}`;
+            if (closed.has(key)) continue;
+
+            const g = current.g + 1;
+            if (g >= (costs.get(key) ?? Infinity)) continue;
+            const x = u * step;
+            const y = v * step;
+            if (blockedPositions.has(key)) continue;
+
+            const h = heuristic(u, v);
+            costs.set(key, g);
+            parents.set(key, currentKey);
+            nodes.set(key, [u, v]);
+            pushNavigationNode(open, { u, v, g, h, f: g + h });
+        }
+    }
+
+    const path = [];
+    let key = bestKey;
+    while (key !== startKey) {
+        const position = nodes.get(key);
+        if (!position) break;
+        path.push({ x: position[0] * step, y: position[1] * step });
+        key = parents.get(key);
+        if (!key) return { path: [], reachedTarget: false };
+    }
+    path.reverse();
+    return { path, reachedTarget: foundGoal };
+}
+
+function isPlayerTouchingSprite(spriteKey) {
+    const sprite = placedSprites[spriteKey];
+    if (!sprite) return false;
+    const [, objectX, objectY] = spriteKey.split(',').map(Number);
+    const actorLeft = player.x * tileSizeX;
+    const actorTop = player.y * tileSizeY;
+    const actorRight = actorLeft + (player.width || tileSizeX);
+    const actorBottom = actorTop + (player.height || tileSizeY);
+    const objectLeft = objectX * tileSizeX;
+    const objectTop = objectY * tileSizeY;
+    const objectRight = objectLeft + (sprite.width || tileSizeX);
+    const objectBottom = objectTop + (sprite.height || tileSizeY);
+    const verticalOverlap = actorTop < objectBottom && actorBottom > objectTop;
+    const horizontalOverlap = actorLeft < objectRight && actorRight > objectLeft;
+    const epsilon = 0.01;
+
+    return (
+        (verticalOverlap && (Math.abs(actorRight - objectLeft) < epsilon || Math.abs(actorLeft - objectRight) < epsilon)) ||
+        (horizontalOverlap && (Math.abs(actorBottom - objectTop) < epsilon || Math.abs(actorTop - objectBottom) < epsilon))
+    );
+}
+
+function finishMouseNavigationTarget(navigation) {
+    const targetSprite = navigation.target.spriteKey
+        ? placedSprites[navigation.target.spriteKey]
+        : null;
+    if (targetSprite && !navigation.interactionHandled &&
+        isPlayerTouchingSprite(navigation.target.spriteKey)) {
+        navigation.interactionHandled = true;
+        if (targetSprite.type === 'object') {
+            handlePlayerObjectTouch(navigation.target.spriteKey);
+        } else if (targetSprite.type === 'sign') {
+            handlePlayerSignTouch(navigation.target.spriteKey);
+        }
+    }
+    if (navigation.finished || !navigation.held) mouseNavigation = null;
+}
+
+function updateMouseNavigation(deltaTime) {
+    const navigation = mouseNavigation;
+    if (!navigation) return;
+
+    navigation.retryElapsed += deltaTime;
+    if (
+        navigation.needsPlan ||
+        (navigation.held && navigation.retryElapsed >= mouseNavigationRetryInterval)
+    ) {
+        navigation.needsPlan = false;
+        navigation.retryElapsed = 0;
+        const result = findMouseNavigationPath(navigation.target);
+        navigation.path = result.path;
+        navigation.finished = result.reachedTarget;
+        if (!navigation.path.length) {
+            finishMouseNavigationTarget(navigation);
+            return;
+        }
+    }
+
+    if (!navigation.path.length) return;
+
+    const next = navigation.path[0];
+    const deltaX = next.x - player.x;
+    const deltaY = next.y - player.y;
+    if (Math.abs(deltaX) > 0) player.direction = deltaX < 0 ? 'left' : 'right';
+    else if (Math.abs(deltaY) > 0) player.direction = deltaY < 0 ? 'up' : 'down';
+
+    if (!canMoveTo(next.x, next.y)) {
+        navigation.path = [];
+        navigation.finished = false;
+        navigation.retryElapsed = 0;
+        if (!navigation.held) mouseNavigation = null;
+        return;
+    }
+    if (mouseNavigation !== navigation) return;
+
+    const oldKey = `${player.layer},${player.x},${player.y}`;
+    const newKey = `${player.layer},${next.x},${next.y}`;
+    player.x = next.x;
+    player.y = next.y;
+    player.transported = false;
+    player.justInteracted = false;
+    placedSprites[newKey] = placedSprites[oldKey];
+    delete placedSprites[oldKey];
+    navigation.path.shift();
+    renderLayersToMainCanvas();
+
+    if (!navigation.path.length) finishMouseNavigationTarget(navigation);
+}
+
 function getObjectAtTile(tileX, tileY, layer = 1) {
     // Default to layer 1 if not specified
     const key = `${layer},${tileX},${tileY}`;
@@ -2185,19 +2644,9 @@ function canMoveTo(x, y, object = player) {
             }*/
 
             if (sprite.type === 'object' && object.type === 'player') {
-                const obj = placedObjects[key];
-                if (obj) {
-                    // Run :step or :collect immediately if present
-                    if (obj.labels && (obj.labels[':step'] || obj.labels[':collect'])) {
-                        if (obj.labels[':step']) runImmediateLabel(obj, ':step');
-                        else runImmediateLabel(obj, ':collect');
-                        // After running the label, if the object is gone, allow movement
-                        if (!placedObjects[key]) return true;
-                    } else if (!player.justInteracted) {
-                        handlePlayerInteraction(key, ":touch");
-                        if (!placedObjects[key]) return true;
-                    }
-                }
+                if (!placedObjects[key]) return false;
+                handlePlayerObjectTouch(key);
+                if (!placedObjects[key]) return true;
                 return false;
             }
 
@@ -2215,9 +2664,7 @@ function canMoveTo(x, y, object = player) {
                 return false;
             }*/
             if (sprite.type === 'sign' && object.type === 'player') {
-                gamePaused = true; // Pause the game loop
-                showDialog(placedSprites[key].data.script
-                    .replace(/(?:\r\n|\r|\n)/g, '<br>'));
+                handlePlayerSignTouch(key);
                 return false; // Block movement while dialog is open
             }
             if (sprite.type === 'player' && object.type === 'object') {
@@ -2547,6 +2994,11 @@ function updatePlayer(deltaTime) {
     // Normalize legacy `player.lock` to `player.locked` and respect lock state
     if (player.lock !== undefined) { player.locked = player.lock; delete player.lock; }
     if (player.locked) return;
+
+    if (mouseNavigation) {
+        updateMouseNavigation(deltaTime);
+        return;
+    }
 
     //let oldTiles = getOverlappingTiles(player.x * 32, player.y * 32);
     let newX = player.x;
@@ -2894,6 +3346,7 @@ function loadPassagesFromGameData(gameData, board) {
 }
 
 async function switchBoard(board, colorKey = null, edgePlacement = null) {
+    mouseNavigation = null;
     const wasPaused = gamePaused;
     gamePaused = true;
 
@@ -3003,6 +3456,14 @@ document.addEventListener("keydown", (event) => {
 
     // Set key state, but clear movement keys immediately if player is locked
     keys[event.key] = true;
+    if (
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight'
+    ) {
+        mouseNavigation = null;
+    }
 
     // Loading and saving - F5 and F9 are the industry standard for saving and loading.
     if (event.key === 'F9') { // loading whole worlds
@@ -3179,8 +3640,45 @@ document.addEventListener('mousemove', (event) => {
 
 // Clicking the canvas is also a user gesture — use it to unlock audio for
 // players who never touch the keyboard.
-canvas.addEventListener('mousedown', () => {
+canvas.addEventListener('mousedown', (event) => {
     if (!isAudioUnlocked()) unlockAudio();
+    if (event.button !== 0 || !loaded || gamePaused || playerPaused || player.locked) return;
+
+    const dialog = document.getElementById('dialog-box');
+    if (dialog && dialog.style.display !== 'none') return;
+
+    const rect = canvas.getBoundingClientRect();
+    const canvasX = (event.clientX - rect.left) * canvas.width / rect.width;
+    const canvasY = (event.clientY - rect.top) * canvas.height / rect.height;
+    const { tileX, tileY } = getTileAtCanvasPosition(canvasX, canvasY);
+    if (tileX < 0 || tileY < 0 || tileX >= tilesX || tileY >= tilesY) return;
+
+    const key = `${player.layer},${tileX},${tileY}`;
+    const clickedSprite = placedSprites[key];
+    const blockingTypes = ['wall', 'object', 'break', 'sign', 'invisible', 'push'];
+    const spriteKey = clickedSprite && blockingTypes.includes(clickedSprite.type) ? key : null;
+
+    mouseNavigation = {
+        target: { tileX, tileY, spriteKey },
+        path: [],
+        held: true,
+        needsPlan: true,
+        finished: false,
+        retryElapsed: 0,
+        interactionHandled: false,
+    };
+    keys['ArrowUp'] = false;
+    keys['ArrowDown'] = false;
+    keys['ArrowLeft'] = false;
+    keys['ArrowRight'] = false;
+});
+
+window.addEventListener('mouseup', (event) => {
+    if (event.button !== 0 || !mouseNavigation) return;
+    mouseNavigation.held = false;
+    if (!mouseNavigation.path.length && !mouseNavigation.needsPlan && !mouseNavigation.finished) {
+        mouseNavigation = null;
+    }
 });
 
 // Start the animation

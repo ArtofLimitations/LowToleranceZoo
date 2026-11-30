@@ -2343,6 +2343,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (placedSprites[tileKey]) {
                             editObject('object', '', tileKey, handleObjectScript); // open object script editor from object-editor.js
                         }
+                        grabSprite(tileKey);
                         if (event.repeat) { return }
                         break;
                     case '1':

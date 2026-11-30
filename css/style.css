@@ -539,6 +539,7 @@ h3 {
   max-height: 30%;
   min-height: 10%;
   background-color: var(--popup-backdrop);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
   border-radius: 32px;
   color: var(--text-primary);
   /*font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;*/
@@ -569,6 +570,201 @@ h3 {
   font-size: 1.2em;
   font-weight: bold;
   color: white;
+}
+
+.scroll-box {
+  --scroll-box-animation-duration: 600ms;
+  --scroll-box-animation-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.05);
+  opacity: 0;
+  transition: opacity var(--scroll-box-animation-duration) var(--scroll-box-animation-ease);
+}
+
+#scroll-box[hidden] {
+  display: none;
+}
+
+.scroll-box.is-open {
+  opacity: 1;
+}
+
+.scroll-box-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(700px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 16px;
+  /*border: 1px solid var(--text-muted);*/
+  border-radius: 4px;
+
+  background: alpha(from var(--popup-background) / 90%);
+  /*background-image:
+    linear-gradient(var(--popup-background-overlay), var(--popup-background-overlay)),
+    var(--popup-background-image);*/
+  /*background-repeat: repeat;*/
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  clip-path: inset(50% 0 50% 0);
+  transition: clip-path var(--scroll-box-animation-duration) var(--scroll-box-animation-ease);
+}
+
+.scroll-box.is-open .scroll-box-panel {
+  clip-path: inset(0);
+}
+
+.scroll-box-title {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  background: var(--surface-background);
+  color: var(--accent-color);
+  font-size: 16px;
+  text-align: center;
+  outline: 2px solid var(--surface-background);
+    outline-offset: 2px;
+}
+
+.scroll-box-content {
+  --scroll-box-line-offset: clamp(32px, 10vh, 72px);
+  position: relative;
+  box-sizing: border-box;
+  height: min(52vh, 440px);
+  min-height: 140px;
+  padding: 10px 24px;
+  overflow-y: auto;
+  background: var(--surface-background);
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  scrollbar-width: none;
+}
+
+.scroll-box-content::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll-box-content:focus-visible {
+  /*outline: 2px solid darkseagreen;*/
+  outline: 2px solid var(--surface-background);
+  outline-offset: 2px;
+}
+
+.scroll-box-cursor {
+  position: sticky;
+  top: var(--scroll-box-line-offset);
+  z-index: 1;
+  height: 1.5em;
+  margin-bottom: -1.5em;
+  pointer-events: none;
+}
+
+.scroll-box-cursor::before,
+.scroll-box-cursor::after {
+  position: absolute;
+  color: darkseagreen;
+}
+
+.scroll-box-cursor::before {
+  left: -18px;
+  content: "\00BB";
+}
+
+.scroll-box-cursor::after {
+  right: -18px;
+  content: "\00AB";
+}
+
+.scroll-box-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scroll-box-spacer {
+  height: var(--scroll-box-line-offset);
+  pointer-events: none;
+}
+
+
+li.scroll-box-line:last-child {
+  border-bottom-style: dotted;
+  border-bottom-width: 2px;
+  border-bottom-color: #1e1e1e;
+}
+
+.pattern-fade-transparent {
+  position: relative;
+  /* Keeps your content above the masked background */
+  z-index: 0; 
+}
+
+.pattern-fade-transparent::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  
+  /* Your original pattern */
+  background-color: #222222;
+  background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23555555' fill-opacity='0.35' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='3'/%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Fades both the #222222 base and the SVG dots to 0% opacity */
+  -webkit-mask-image: linear-gradient(to bottom, #0000003b 0%, #00000003 18% 17% , #00000000 20%, #00000000 100%);
+  mask-image: linear-gradient(to bottom, #0000003b 0%, #00000003 18% 17% , #00000000 20%, #00000000 100%);
+}
+
+.scroll-box-line {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.scroll-box-line.current {
+  margin-inline: -9px;
+  padding-inline: 9px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.scroll-box-line.link {
+  padding-left: 1.5em;
+  color: #62b8ed;
+  cursor: pointer;
+  text-indent: -1.5em;
+}
+
+.scroll-box-line.link::before {
+  color: darkseagreen;
+  content: "\21B3  ";
+}
+
+.scroll-box-status {
+  min-height: 1.5em;
+  margin-top: 8px;
+  color: #ffb36b;
+  font-size: 12px;
+}
+
+.scroll-box-help {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-box,
+  .scroll-box-panel {
+    transition-duration: 0ms;
+  }
 }
 
 .game-over-box {

@@ -171,8 +171,25 @@ function tokenizeCommand(str) {
     return tokens;
 }
 
+function createScrollCommand(rawLines) {
+    const lines = rawLines.map(rawLine => {
+        const linkMatch = rawLine.match(/^\s*!([^;]*);(.*)$/);
+        if (linkMatch) {
+            return {
+                type: "link",
+                target: linkMatch[1].trim(),
+                text: linkMatch[2],
+            };
+        }
+        return { type: "text", text: rawLine };
+    });
+
+    return { type: "scroll", lines, blocking: true };
+}
+
 function parseScript(text) {
-    let lines = text.trim().split("\n").map(line => line.trim());
+    const rawLines = text.trim().split(/\r?\n/);
+    let lines = rawLines.map(line => line.trim());
     let script = [];
     let labels = {};
     let index = 0;
@@ -207,6 +224,21 @@ function parseScript(text) {
         }
         if (inMixin) {
             // --- MIXIN: Support #commands, *status, and text blocks ---
+            if (line === "[") {
+                let closingIndex = index + 1;
+                while (closingIndex < lines.length && lines[closingIndex] !== "]") closingIndex++;
+
+                if (closingIndex < lines.length) {
+                    currentMixinCommands.push(
+                        createScrollCommand(rawLines.slice(index + 1, closingIndex))
+                    );
+                    index = closingIndex + 1;
+                    continue;
+                }
+
+                console.warn("Unclosed scrollbox block; expected a line containing ].");
+            }
+
             if (line.startsWith("#")) {
                 const [cmd, ...args] = tokenizeCommand(line.slice(1));
                 const blocking = BLOCKING_COMMANDS.includes(cmd.toLowerCase());
@@ -237,6 +269,19 @@ function parseScript(text) {
             continue;
         }
         // --- END MIXIN DECLARATION ---
+
+        if (line === "[") {
+            let closingIndex = index + 1;
+            while (closingIndex < lines.length && lines[closingIndex] !== "]") closingIndex++;
+
+            if (closingIndex < lines.length) {
+                script.push(createScrollCommand(rawLines.slice(index + 1, closingIndex)));
+                index = closingIndex + 1;
+                continue;
+            }
+
+            console.warn("Unclosed scrollbox block; expected a line containing ].");
+        }
 
         // ...existing code below...
         // Labels

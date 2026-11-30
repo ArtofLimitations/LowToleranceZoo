@@ -91,6 +91,20 @@ const editorTheme = EditorView.theme({
     '.cm-activeLine': {
         backgroundColor: '#41414173'
     },
+    '.cm.scrollbox-content, .cm-activeLine': { // does not work
+        backgroundColor: '#41414173'
+    },
+    '.cm-scrollbox-content': {
+        backgroundColor: '#181818'
+    },
+    '.cm-scrollbox-delimiter': {
+        backgroundColor: '#181818',
+        color: '#9fd3bb'
+    },
+    '.cm-scrollbox-link': {
+        backgroundColor: '#24291e',
+        color: '#9dff62' // #00e5ff or #9dff62
+    },
     '.cm-cursor, .cm-dropCursor': {
         borderLeft: '1px solid #ffc800'
     },
@@ -123,6 +137,8 @@ export const scriptHighlightStyle = syntaxHighlighting(HighlightStyle.define([
     { tag: tags.number, color: '#91b7f4' },
     { tag: tags.operator, color: '#e4c07a' }
 ]));
+
+
 
 function replaceColorValue(hex) {
     if (!editorView || !activeColorRange) return;
@@ -255,13 +271,61 @@ const colorSwatches = ViewPlugin.fromClass(class {
     decorations: plugin => plugin.decorations
 });
 
+const scrollboxBlockHighlight = ViewPlugin.fromClass(class {
+    constructor(view) {
+        this.decorations = this.buildDecorations(view);
+    }
+
+    update(update) {
+        if (update.docChanged) {
+            this.decorations = this.buildDecorations(update.view);
+        }
+    }
+
+    buildDecorations(view) {
+        const decorations = [];
+        let insideBlock = false;
+
+        for (let lineNumber = 1; lineNumber <= view.state.doc.lines; lineNumber++) {
+            const line = view.state.doc.line(lineNumber);
+            const text = line.text.trim();
+
+            if (text === '[') {
+                insideBlock = true;
+                decorations.push(
+                    Decoration.line({ class: 'cm-scrollbox-delimiter' }).range(line.from)
+                );
+            } else if (text === ']') {
+                if (insideBlock) {
+                    decorations.push(
+                        Decoration.line({ class: 'cm-scrollbox-delimiter' }).range(line.from)
+                    );
+                }
+                insideBlock = false;
+            } else if (insideBlock) {
+                const lineClass = text.startsWith('!')
+                    ? 'cm-scrollbox-link'
+                    : 'cm-scrollbox-content';
+                decorations.push(
+                    Decoration.line({ class: lineClass }).range(line.from)
+                );
+            }
+        }
+
+        return Decoration.set(decorations);
+    }
+}, {
+    decorations: plugin => plugin.decorations
+});
+
 const editorExtensions = [
     basicSetup,
     EditorView.lineWrapping,
     scriptLanguage,
     editorTheme,
     scriptHighlightStyle,
-    colorSwatches
+    colorSwatches,
+    scrollboxBlockHighlight
 ];
 
 function createEditor() {

@@ -24,5 +24,40 @@ for (const property of ['layer', 'x', 'y', 'sprite']) {
 
 assert.equal(createBoardScriptObject(8), null);
 
+const scrollObject = createBoardScriptObject(9, `@Object
+#end
+:touch
+[
+This is a scrollbox.
+
+Spaces  inside a line remain.
+!gotolabel;This is a link.
+]
+#end
+:gotolabel
+[
+This is another scrollbox!
+It contains more text.
+]
+#end`);
+
+assert.equal(scrollObject.name, 'Object');
+assert.equal(scrollObject.labels[':touch'][0], 2);
+assert.equal(scrollObject.labels[':gotolabel'][0], 4);
+assert.deepEqual(scrollObject.script[2], {
+    type: 'scroll',
+    lines: [
+        { type: 'text', text: 'This is a scrollbox.' },
+        { type: 'text', text: '' },
+        { type: 'text', text: 'Spaces  inside a line remain.' },
+        { type: 'link', target: 'gotolabel', text: 'This is a link.' },
+    ],
+    blocking: true,
+});
+assert.deepEqual(scrollObject.script[4].lines, [
+    { type: 'text', text: 'This is another scrollbox!' },
+    { type: 'text', text: 'It contains more text.' },
+]);
+
 delete scriptMixins[mixinName];
 console.log('Board script object tests passed.');

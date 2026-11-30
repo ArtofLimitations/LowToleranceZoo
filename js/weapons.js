@@ -11,7 +11,7 @@ export const weaponDefinitions = {
         fireRate: 400,
         projectileSize: 8,
         speed: 16,
-        color: "white"
+        color: "#fa01ed"
     }
 };
 

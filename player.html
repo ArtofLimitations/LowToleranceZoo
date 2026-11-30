@@ -45,6 +45,20 @@
     <div class="block" id="block" style="width: 1154px;">
         <canvas class="playCanvas" id="lowToleranceCanvas" tabindex='1'></canvas>
         <div class="dialog-box" id="dialog-box"></div>
+        <div class="scroll-box" id="scroll-box" role="dialog" aria-modal="true"
+            aria-labelledby="scroll-box-title" hidden>
+            <section class="scroll-box-panel">
+                <h2 class="scroll-box-title" id="scroll-box-title"></h2>
+                <div class="scroll-box-content pattern-fade-transparent" id="scroll-box-content" tabindex="0"
+                    aria-label="Scrollbox. Use the up and down arrow keys to navigate, Space or Enter to follow a link, and Escape to close.">
+                    <div class="scroll-box-cursor" aria-hidden="true"></div>
+                    <ul class="scroll-box-lines" id="scroll-box-lines" role="listbox"
+                        aria-label="Scrollbox lines"></ul>
+                </div>
+                <div class="scroll-box-status" id="scroll-box-status" role="status" aria-live="polite"></div>
+                <p class="scroll-box-help">Use ↑ and ↓ to move. Space or Enter follows a link. Esc closes.</p>
+            </section>
+        </div>
         <div class="game-over-box" id="game-over-box"></div>
         <div class="pause-box" id="pause-box"></div>
     </div>
