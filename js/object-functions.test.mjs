@@ -1,5 +1,25 @@
 import assert from 'node:assert/strict';
-import { createBoardScriptObject, scriptMixins } from './object-functions.js';
+import { createBoardScriptObject, evaluateIfCondition, resolveLetValue, scriptMixins } from './object-functions.js';
+
+const originalRandom = Math.random;
+try {
+    let randomCalls = 0;
+    Math.random = () => {
+        randomCalls++;
+        return 0.5;
+    };
+    const storedRoll = resolveLetValue('rnd(1 to 5)');
+    assert.equal(storedRoll, 3);
+    assert.equal(
+        evaluateIfCondition(['$num', '=', '3', 'then', ':hit'], {}, { '$num': storedRoll }, {}).conditionMet,
+        true
+    );
+    assert.equal(randomCalls, 1);
+} finally {
+    Math.random = originalRandom;
+}
+assert.equal(resolveLetValue('4'), 4);
+assert.equal(resolveLetValue('hello world'), 'hello world');
 
 const mixinName = 'board-script-test-mixin';
 delete scriptMixins[mixinName];
@@ -23,6 +43,20 @@ for (const property of ['layer', 'x', 'y', 'sprite']) {
 }
 
 assert.equal(createBoardScriptObject(8), null);
+
+const itemObject = createBoardScriptObject(10, `@Board 10
+:collect
+#give coins 1
+#itemDie
+#end`);
+const collectCommands = itemObject.script
+    .filter(command => command.type === 'command')
+    .map(({ name, blocking }) => ({ name, blocking }));
+assert.deepEqual(collectCommands, [
+    { name: 'give', blocking: false },
+    { name: 'itemdie', blocking: true },
+    { name: 'end', blocking: true },
+]);
 
 const scrollObject = createBoardScriptObject(9, `@Object
 #end

@@ -94,7 +94,7 @@ const BLOCKING_COMMANDS = [
     'wait', 'sleep', 'end', 'cycle',
     'move', 'moveto', 'step', 'push', 'try',
     'change', 'changesprite', 'changecolor', 'color',
-    'text', 'die', 'shoot'
+    'text', 'die', 'itemdie', 'shoot'
 ];
 
 export function loadObjectsFromGameData(gameData) {
@@ -580,6 +580,11 @@ export function resolveNumericArg(token) {
 
     const n = Number(str);
     return isNaN(n) ? NaN : n;
+}
+
+export function resolveLetValue(value) {
+    const resolved = resolveNumericArg(value);
+    return Number.isNaN(resolved) ? value : resolved;
 }
 
 // Handles: $var, p.stat, rnd(n), rnd(n,m), numeric literals, plain strings.

@@ -1633,6 +1633,11 @@ select#presetPaletteSelect {
   color: var(--text-primary);
 }
 
+.sprite-hover-index {
+  margin-right: auto;
+  white-space: nowrap;
+}
+
 .sprite-monochrome-toggle {
   display: flex;
   align-items: center;

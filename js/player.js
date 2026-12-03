@@ -3,7 +3,7 @@ import { getDataFromSheet, getSpriteSheet, replaceSpriteSheet } from './sprite-s
 import { drawSprite, drawPlayerSprite, drawSpriteImage, getSprite } from './sprite.js';
 import { createBullet, deactivateAllBullets, weaponDefinitions } from './weapons.js';
 import { defaultPlayerStats } from './player-stats.js';
-import { parseHexColor, loadObjectsFromGameData, createBoardScriptObject, resolveLabel, convertDirections, adjustStat, calculateSeekDirection, calculateBulletPosition, worldSaveData, scriptMixins, defaultStatusMessageStyle, messageStylePresets, evaluateIfCondition, resolveNumericArg, RESERVED_FLAG_WORDS, defaultDialogStyle, validTypes } from './object-functions.js';
+import { parseHexColor, loadObjectsFromGameData, createBoardScriptObject, resolveLabel, convertDirections, adjustStat, calculateSeekDirection, calculateBulletPosition, worldSaveData, scriptMixins, defaultStatusMessageStyle, messageStylePresets, evaluateIfCondition, resolveNumericArg, resolveLetValue, RESERVED_FLAG_WORDS, defaultDialogStyle, validTypes } from './object-functions.js';
 import { startTileAnimation, updateAnimations } from './animations.js';
 import {
     playAudio,
@@ -15,6 +15,7 @@ import {
     setMasterVolume,
     getMasterVolume,
     setMuted,
+    toggleUserMute,
     unlockAudio,
     isAudioUnlocked,
     isMusicPlaying,
@@ -438,6 +439,14 @@ function updateObjects(deltaTime) {
     }
 }
 
+const MAX_SCRIPT_COMMANDS_PER_UPDATE = 100;
+
+function warnScriptCommandLimit(obj) {
+    if (obj.scriptCommandLimitWarningShown) return;
+    console.warn(`#script: Command limit reached for "${obj.name || obj.id}"; yielding until the next update.`);
+    obj.scriptCommandLimitWarningShown = true;
+}
+
 function updateScriptObject(obj, deltaTime) {
     if (obj.resting) return;
 
@@ -450,7 +459,14 @@ function updateScriptObject(obj, deltaTime) {
     obj.timeSinceLastMove += deltaTime;
     if (obj.timeSinceLastMove < obj.moveInterval) return;
 
+    let commandsExecuted = 0;
     while (obj.scriptIndex < obj.script.length) {
+        if (commandsExecuted >= MAX_SCRIPT_COMMANDS_PER_UPDATE) {
+            warnScriptCommandLimit(obj);
+            break;
+        }
+        commandsExecuted++;
+
         const command = obj.script[obj.scriptIndex];
         if (obj.scriptIndex === undefined) {
             console.error("Error: scriptIndex is undefined for object", obj.name || obj.id);
@@ -461,10 +477,10 @@ function updateScriptObject(obj, deltaTime) {
         if (command.type === "command" && command.name === "loop") {
             if (obj.labels[":loop"] !== undefined) {
                 obj.scriptIndex = obj.labels[":loop"];
+                continue;
             } else {
-                console.error("Error: Missing ':loop' label in script.");
+                break;
             }
-            break;
         }
 
         if (command.blocking || obj.waiting) {
@@ -509,6 +525,9 @@ function executeObjectCommand(obj, command) {
             break;
         case "command":
             switch (command.name) {
+                case "end":
+                    obj.resting = true;
+                    break;
                 case "text": {
                     // Legacy #text command: display dialog and pause game
                     if (!command.args.length) {
@@ -520,32 +539,16 @@ function executeObjectCommand(obj, command) {
                     showDialog(dialogText, obj);
                     break;
                 }
-                case "bind": {
-                    if (!command.args[0] || !command.args[0].startsWith("@")) {
-                        console.warn("#bind: No valid source object name provided.");
-                        break;
-                    }
-                    const sourceName = command.args[0].slice(1);
-                    const sourceObj = getCurrentScriptObjects().find(
-                        o => o.name === sourceName || o.scriptTargetName === sourceName
-                    );
-                    if (!sourceObj) {
-                        console.warn(`#bind: Source object "${sourceName}" not found.`);
-                        break;
-                    }
-                    // Deep copy script and labels
-                    obj.script = JSON.parse(JSON.stringify(sourceObj.script));
-                    obj.labels = JSON.parse(JSON.stringify(sourceObj.labels));
-                    obj.scriptIndex = 0;
-                    obj.zappedLabels = {}; // Reset zapped labels
-                    obj.name = sourceObj.name;
-                    console.log(`#bind: Bound script from "${sourceName}" to "${obj.name || obj.id}"`);
-                    break;
-                }
+
+                // ************************************
+                // IF command for conditional execution
+                // ************************************
                 case "if": {
+                    console.log(`#if: Evaluating condition for object "${obj.name || obj.id}" with args:`, command.args);
                     const ifResult = evaluateIfCondition(command.args, player, scriptGlobals, scriptFlags);
                     if (!ifResult) break;
                     if (ifResult.conditionMet) {
+
                         if (ifResult.action.type === 'label') {
                             const labelKey = ifResult.action.value.startsWith(':') ? ifResult.action.value : ':' + ifResult.action.value;
                             const index = resolveLabel(obj, labelKey);
@@ -565,9 +568,7 @@ function executeObjectCommand(obj, command) {
                     }
                     break;
                 }
-
-                // Status Messages go here
-
+                // Timing commands
                 case "wait": {
                     const waitAmount = resolveNumericArg(command.args[0]);
                     obj.waitTime = (Number(waitAmount) * 50) || 50;
@@ -581,14 +582,14 @@ function executeObjectCommand(obj, command) {
                     obj.waiting = true;
                     break;
                 }
+                case 'skip': // skip this cycle of the script (used in loops)
+                    break;
                 case "cycle": {
                     const cycleCount = resolveNumericArg(command.args[0]);
                     obj.moveInterval = ((Number(cycleCount) || 1) * (1000 / fps)); // n ticks
                     break;
                 }
-                case "end":
-                    obj.resting = true;
-                    break;
+                // Looping and control flow
                 case "loop":
                     if (obj.labels[":loop"] !== undefined) {
                         obj.scriptIndex = obj.labels[":loop"];
@@ -600,6 +601,7 @@ function executeObjectCommand(obj, command) {
                     obj.scriptIndex = 0;
                     obj.resting = false;
                     break;
+                // Movement commands
                 case "step": // STEP NEEDS TO COME BEFORE MOVE
                     // Set fullStep to true to use full-tile step
                     obj.fullStep = true;
@@ -754,6 +756,7 @@ function executeObjectCommand(obj, command) {
                     }
                     break;
                 }
+                // Object visibility and appearance commands
                 case "hideplayer":
                 case "hidePlayer": {
                     player.hidden = true;
@@ -866,6 +869,7 @@ function executeObjectCommand(obj, command) {
                     renderLayersToMainCanvas();
                     break;
                 }
+                // Player and object stat commands
                 case "give": {
                     let item = command.args[0];
                     let amount = resolveNumericArg(command.args[1]);
@@ -922,15 +926,29 @@ function executeObjectCommand(obj, command) {
                     break;
                 case "playerlock":
                 case "playerLock":
+                case "lockplayer":
+                case "lockPlayer":
                     player.locked = true;
                     break;
                 case "playerunlock":
                 case "playerUnlock":
+                case "unlockplayer":
+                case "unlockPlayer":
                     player.locked = false;
                     // Also change the board setting to reflect that the player is unlocked
                     if (boardData[currentBoard]) {
                         boardData[currentBoard].playerLocked = false;
                     }
+                    break;
+                case "playercanshoot":
+                case "playerCanShoot":
+                    player.canShoot = true;
+                    boardData[currentBoard].playerCanShoot = true;
+                    break;
+                case "playercannotshoot":
+                case "playerCannotShoot":
+                    player.canShoot = false;
+                    boardData[currentBoard].playerCanShoot = false;
                     break;
                 case "let": {
                     // Usage: #let $var = value
@@ -944,7 +962,7 @@ function executeObjectCommand(obj, command) {
                     let value = eqIndex !== -1
                         ? command.args.slice(eqIndex + 1).join(" ").replace(/^"|"$/g, '')
                         : command.args.slice(1).join(" ").replace(/^"|"$/g, '');
-                    scriptGlobals[varName] = value;
+                    scriptGlobals[varName] = resolveLetValue(value);
                     //console.log(`Global variables:`, scriptGlobals);
                     break;
                 }
@@ -976,6 +994,7 @@ function executeObjectCommand(obj, command) {
                     delete scriptFlags[flag];
                     break;
                 }
+                // Dialog and message commands
                 // -------------------------
                 // Per-object #message / #msg
                 // Usage examples:
@@ -1113,6 +1132,7 @@ function executeObjectCommand(obj, command) {
                     console.warn(`#dialog: unknown argument "${keyword}".`);
                     break;
                 }
+                // Action commands
                 case "shoot": {
                     if (!command.args[0]) {
                         console.warn('#shoot: No direction provided');
@@ -1183,11 +1203,12 @@ function executeObjectCommand(obj, command) {
                     flashPlayer();
                     break;
                 case 'die':
-                    //console.log("object died via #die command");
+                case "itemdie":
                     delete placedObjects[`${obj.layer},${obj.x},${obj.y}`];
                     delete placedSprites[`${obj.layer},${obj.x},${obj.y}`];
                     updateTile(obj.layer, obj.x, obj.y);
                     break;
+                // Label and script control commands
                 case "zapall":
                     // Zap all labels in the object
                     for (let label in obj.labels) {
@@ -1261,32 +1282,6 @@ function executeObjectCommand(obj, command) {
                     }
                     break;
                 }
-                case "hideLayer":
-                case "hidelayer": {
-                    let layerToHide = resolveNumericArg(command.args[0]);
-                    if (isNaN(layerToHide) || layerToHide < 1 || layerToHide > 3) {
-                        console.warn(`#hidelayer: Invalid layer number: ${command.args[0]}`);
-                        break;
-                    }
-                    if (hiddenLayers.has(layerToHide)) {
-                        console.warn(`#hidelayer: Layer ${layerToHide} is already hidden.`);
-                        break;
-                    }
-                    hiddenLayers.add(layerToHide);
-                    renderLayersToMainCanvas();
-                    break;
-                }
-                case "showLayer":
-                case "showlayer": {
-                    let layerToShow = resolveNumericArg(command.args[0]);
-                    if (isNaN(layerToShow) || layerToShow < 1 || layerToShow > 3) {
-                        console.warn(`#showlayer: Invalid layer number: ${command.args[0]}`);
-                        break;
-                    }
-                    hiddenLayers.delete(layerToShow);
-                    renderLayersToMainCanvas();
-                    break;
-                }
                 case "maybe": {
                     if (Math.random() >= 0.5) break; // 50% chance to skip
 
@@ -1318,12 +1313,63 @@ function executeObjectCommand(obj, command) {
                     executeObjectCommand(obj, maybeCommand);
                     break;
                 }
+                case "bind": {
+                    if (!command.args[0] || !command.args[0].startsWith("@")) {
+                        console.warn("#bind: No valid source object name provided.");
+                        break;
+                    }
+                    const sourceName = command.args[0].slice(1);
+                    const sourceObj = getCurrentScriptObjects().find(
+                        o => o.name === sourceName || o.scriptTargetName === sourceName
+                    );
+                    if (!sourceObj) {
+                        console.warn(`#bind: Source object "${sourceName}" not found.`);
+                        break;
+                    }
+                    // Deep copy script and labels
+                    obj.script = JSON.parse(JSON.stringify(sourceObj.script));
+                    obj.labels = JSON.parse(JSON.stringify(sourceObj.labels));
+                    obj.scriptIndex = 0;
+                    obj.zappedLabels = {}; // Reset zapped labels
+                    obj.name = sourceObj.name;
+                    console.log(`#bind: Bound script from "${sourceName}" to "${obj.name || obj.id}"`);
+                    break;
+                }
+                // Layer visibility and board appearance commands
+                case "hideLayer":
+                case "hidelayer": {
+                    let layerToHide = resolveNumericArg(command.args[0]);
+                    if (isNaN(layerToHide) || layerToHide < 1 || layerToHide > 3) {
+                        console.warn(`#hidelayer: Invalid layer number: ${command.args[0]}`);
+                        break;
+                    }
+                    if (hiddenLayers.has(layerToHide)) {
+                        console.warn(`#hidelayer: Layer ${layerToHide} is already hidden.`);
+                        break;
+                    }
+                    hiddenLayers.add(layerToHide);
+                    renderLayersToMainCanvas();
+                    break;
+                }
+                case "showLayer":
+                case "showlayer": {
+                    let layerToShow = resolveNumericArg(command.args[0]);
+                    if (isNaN(layerToShow) || layerToShow < 1 || layerToShow > 3) {
+                        console.warn(`#showlayer: Invalid layer number: ${command.args[0]}`);
+                        break;
+                    }
+                    hiddenLayers.delete(layerToShow);
+                    renderLayersToMainCanvas();
+                    break;
+                }
+
                 case "nightmode":
                 case "nightMode":
                     nightMode = !nightMode;
                     //set current board setting to nightmode
                     boardData[currentBoard].settings.nightMode = nightMode;
                     break;
+                // Audio commands
                 case "play":
                 case "music": {
                     // args[0] is already unquoted thanks to tokenizeCommand in the parser
@@ -1436,6 +1482,7 @@ function executeObjectCommand(obj, command) {
                         '| playing =', isMusicPlaying());
                     break;
                 }
+                // Debugging commands
                 case "debug":
                     console.log("DEBUG: Object script:", obj.script);
                     console.log("DEBUG: Object labels:", obj.labels);
@@ -1588,13 +1635,31 @@ function handlePlayerObjectTouch(tileKey) {
     const obj = placedObjects[tileKey];
     if (!obj || obj.locked) return;
 
-    if (obj.labels && (obj.labels[':step'] || obj.labels[':collect'])) {
-        if (obj.labels[':step']) runImmediateLabel(obj, ':step');
-        else runImmediateLabel(obj, ':collect');
+    // Keep :step precedence when an object defines both immediate labels.
+    const immediateLabel = [':itemtouch', ':item', ':collect'].find(label => obj.labels?.[label]);
+    if (immediateLabel) {
+        runImmediateLabel(obj, immediateLabel);
         return;
     }
 
     if (!player.justInteracted) handlePlayerInteraction(tileKey, ':touch');
+}
+
+function runBoardEnterLabels() {
+    for (const obj of getCurrentScriptObjects()) {
+        const labelIndex = resolveLabel(obj, ':enter');
+        const command = labelIndex === null ? null : obj.script[labelIndex];
+        if (!command) continue;
+
+        obj.scriptIndex = labelIndex;
+        obj.waitTime = 0;
+        obj.waiting = false;
+        obj.resting = false;
+        obj.timeSinceLastMove = 0;
+
+        executeObjectCommand(obj, command);
+        obj.scriptIndex++;
+    }
 }
 
 function handlePlayerSignTouch(tileKey) {
@@ -1615,24 +1680,20 @@ function runImmediateLabel(obj, labelType) {
     obj.waiting = false;
     obj.resting = false;
     obj.moveInterval = 0; // Fastest possible speed (process immediately)
-
-
-    // Option 1: Only execute the first command (like handlePlayerInteraction)
-    let command = obj.script[obj.scriptIndex];
-    if (command) {
-        executeObjectCommand(obj, command);
-        obj.scriptIndex++;
-    }
-
-    // Option 2: If you want to execute all non-blocking commands instantly, use this loop:
-    /*
+    let commandsExecuted = 0;
     while (obj.scriptIndex < obj.script.length) {
-        let command = obj.script[obj.scriptIndex];
-        if ((command.type === "command" && command.blocking) || command.type === "text") break;
+        if (commandsExecuted >= MAX_SCRIPT_COMMANDS_PER_UPDATE) {
+            warnScriptCommandLimit(obj);
+            break;
+        }
+        commandsExecuted++;
+
+        const command = obj.script[obj.scriptIndex];
         executeObjectCommand(obj, command);
         obj.scriptIndex++;
-    }  
-    */
+
+        if (placedObjects[`${obj.layer},${obj.x},${obj.y}`] !== obj || command.blocking || obj.waiting) break;
+    }
 }
 
 canvas.addEventListener('click', function (event) {
@@ -1938,7 +1999,8 @@ function paginateText(text, maxLength) { // Split text into pages
 }
 
 function showDialog(text, object = null) {
-    let pages = paginateText(text, 200); // Adjust maxLength as needed
+    const resolvedText = substituteGlobals(text);
+    let pages = paginateText(resolvedText, 200); // Adjust maxLength as needed
     let pageIndex = 0;
     const dialog = document.getElementById('dialog-box');
 
@@ -3221,6 +3283,7 @@ function handleLoadedBoard(spriteSheetData, boardData) {
     console.log('Loaded Stats', playerStats);
     console.log(player);
 
+    runBoardEnterLabels();
     drawBoard(); // Generate all layers
     renderLayersToMainCanvas(); // Draw them onto the main canvas
 }
@@ -3323,6 +3386,7 @@ function handleLoadedGame(spriteSheetData, boardList, worldData, worldSettingsDa
     canvas.focus();                                                  // Ensure canvas is focused for input
 
     console.log('Loaded World');
+    runBoardEnterLabels();
     drawBoard();                // Generate all layers for the current board
     renderLayersToMainCanvas(); // Draw them onto the main canvas
     requestAnimationFrame(animateGame);
@@ -3410,6 +3474,7 @@ async function switchBoard(board, colorKey = null, edgePlacement = null) {
     player.canShoot = boardData[currentBoard]?.playerCanAttack ?? true; // Apply the starting board's shooting ability
 
     recordBoardEntryPosition(board);
+    runBoardEnterLabels();
     drawBoard();
     renderLayersToMainCanvas(); // Draw them onto the main canvas
 
@@ -3449,6 +3514,7 @@ let util = { Tab: "tab", Enter: "enter", Shift: "shift", Alt: "alt", Escape: "es
 
 document.addEventListener("keydown", (event) => {
     canvas.style.cursor = 'none'; // Hide the default cursor when using keyboard controls
+
     // Browsers keep the AudioContext suspended until a real user gesture, which
     // would silently drop any track a script starts on board load. Every
     // keydown is a valid gesture, so wake the context on the first one.
@@ -3476,6 +3542,11 @@ document.addEventListener("keydown", (event) => {
         event.preventDefault();
     }
 
+    if (event.key === 'm' && !event.repeat) { // Toggle mute audio
+        const muted = toggleUserMute();
+        showStatusMessage(muted ? "Audio muted 🔇" : "Audio unmuted 🔊");
+    }
+
     if (player.locked) {
         // Prevent arrow movement while locked
         keys['ArrowUp'] = false;
@@ -3488,9 +3559,11 @@ document.addEventListener("keydown", (event) => {
     //console.log(event.key, event.code); // Debugging
 
     if (event.key === 'f') { // show player location
-        console.log('Placed sprites:', placedSprites);
+        //console.log('Placed sprites:', placedSprites);
         console.log('Player location:', player.layer, player.x, player.y);
+        console.log('Player direction:', player.direction);
         console.log('Player stats:', player.stats);
+        console.log('Step size:', stepSize);
         console.log('Bullets active:', bulletArray.filter(b => b.active));
         console.log('Number of bullets active:', bulletArray.filter(b => b.active).length);
     }

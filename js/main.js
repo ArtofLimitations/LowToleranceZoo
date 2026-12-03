@@ -135,9 +135,9 @@ document.addEventListener('DOMContentLoaded', () => {
             // ...future board settings can be added here
         };
     }
-    
+
     // Normalize board settings to ensure consistent property names, especially for night mode
-    function normalizeBoardSettings(settings) { 
+    function normalizeBoardSettings(settings) {
         if (!settings || typeof settings !== 'object') return settings;
         if (settings.nightmode !== undefined && settings.nightMode === undefined) {
             settings.nightMode = settings.nightmode;
@@ -760,7 +760,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function applyHistoryEntry(entry, valueName) {
+        if (entry.type === 'boardPlayerStart') {
+            getCurrentBoardSettings().playerStart = { ...entry[valueName] };
+            return;
+        }
+        applyHistoryTile(entry.key, entry[valueName]);
+    }
+
     function refreshEditorAfterHistory() {
+        findPlayerSprite();
         drawBoard();
         updateToolbar();
     }
@@ -772,9 +781,9 @@ document.addEventListener('DOMContentLoaded', () => {
         suppressHistory = true;
         if (entry.batch) {
             const reversed = [...entry.batch].reverse();
-            reversed.forEach((item) => applyHistoryTile(item.key, item.previous));
+            reversed.forEach((item) => applyHistoryEntry(item, 'previous'));
         } else {
-            applyHistoryTile(entry.key, entry.previous);
+            applyHistoryEntry(entry, 'previous');
         }
         suppressHistory = false;
         history.redoStack.push(entry);
@@ -787,13 +796,76 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!entry) return;
         suppressHistory = true;
         if (entry.batch) {
-            entry.batch.forEach((item) => applyHistoryTile(item.key, item.next));
+            entry.batch.forEach((item) => applyHistoryEntry(item, 'next'));
         } else {
-            applyHistoryTile(entry.key, entry.next);
+            applyHistoryEntry(entry, 'next');
         }
         suppressHistory = false;
         history.undoStack.push(entry);
         refreshEditorAfterHistory();
+    }
+
+    function setBoardPlayerStart(playerStart) {
+        const settings = getCurrentBoardSettings();
+        const previous = { ...settings.playerStart };
+        const next = { ...playerStart };
+        settings.playerStart = next;
+        recordHistoryEntry({
+            type: 'boardPlayerStart',
+            previous,
+            next: { ...next }
+        });
+    }
+
+    function nudgeBoard(direction) {
+        const offsets = {
+            up: [0, -1],
+            down: [0, 1],
+            left: [-1, 0],
+            right: [1, 0]
+        };
+        const offset = offsets[direction];
+        if (!offset) {
+            throw new Error(`Unknown board nudge direction: ${direction}`);
+        }
+        const [dx, dy] = offset;
+        const wrap = (coordinate, size) => ((coordinate % size) + size) % size;
+        const moves = Object.entries(placedSprites).map(([oldKey, tile]) => {
+            const match = /^(-?\d+),(-?\d+),(-?\d+)$/.exec(oldKey);
+            if (!match || !tile || typeof tile !== 'object') {
+                throw new Error(`Cannot nudge board: invalid tile entry "${oldKey}".`);
+            }
+
+            const [layer, x, y] = match.slice(1).map(Number);
+            const newKey = `${layer},${wrap(x + dx, tilesX)},${wrap(y + dy, tilesY)}`;
+            return { oldKey, newKey, tile };
+        });
+
+        const settings = getCurrentBoardSettings();
+        const start = settings.playerStart;
+        const nudgedPlayerStart = {
+            ...start,
+            x: wrap(start.x + dx, tilesX),
+            y: wrap(start.y + dy, tilesY)
+        };
+
+        beginHistoryTransaction();
+        try {
+            moves.forEach(({ oldKey }) => setTile(oldKey, null));
+            moves.forEach(({ newKey, tile }) => {
+                const movedTile = deepCopyTile(tile);
+                if (movedTile.oldKey !== undefined) movedTile.oldKey = newKey;
+                setTile(newKey, movedTile);
+            });
+            setBoardPlayerStart(nudgedPlayerStart);
+        } finally {
+            commitHistoryTransaction();
+        }
+
+        world[currentBoard] = placedSprites;
+        findPlayerSprite();
+        drawBoard();
+        showStatusMessage(`Board nudged ${direction}`);
     }
 
     function placeSprite(key, sprite, type, logHistory = true) {
@@ -834,8 +906,8 @@ document.addEventListener('DOMContentLoaded', () => {
         setTile(tileKey, tilePayload, logHistory);
     }
 
-    function updateToolbar () {
-            toolbar(currentSprite, colors, currentLayer, mouse, hiddenLayers, handleToolbarClick, type, cursorX, cursorY, getLayerOpacity(3));
+    function updateToolbar() {
+        toolbar(currentSprite, colors, currentLayer, mouse, hiddenLayers, handleToolbarClick, type, cursorX, cursorY, getLayerOpacity(3));
     }
 
     // ######################################
@@ -1216,7 +1288,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 };
 
-                const copyBtn =  document.createElement('button');
+                const copyBtn = document.createElement('button');
                 copyBtn.className = 'material-symbols-outlined audio-copy-btn';
                 copyBtn.title = 'Copy Name';
                 copyBtn.textContent = 'content_copy';
@@ -1560,7 +1632,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!monochromeToggle) {
             throw new Error('Sprite selector is missing its monochrome toggle.');
         }
-        monochromeToggle.checked = false;
+        //monochromeToggle.checked = false;
+        monochromeToggle.checked = monochromeToggle.checked; // Ensure the toggle reflects the current state
         const renderSpriteGallery = () => createSpriteGallery(spriteSheet, (index) => {
             currentSprite = index;
             console.log('Selected sprite:', index);
@@ -1574,7 +1647,13 @@ document.addEventListener('DOMContentLoaded', () => {
     function createSpriteGallery(spriteSheet, onSpriteClick, monochrome = false) {
         console.log('Creating sprite gallery...', spriteSheet);
         const gallery = document.getElementById('spriteGallery');
+        const spriteIndexDisplay = document.getElementById('spriteHoverIndex');
+        if (!spriteIndexDisplay) {
+            throw new Error('Sprite selector is missing its sprite index display.');
+        }
+
         gallery.innerHTML = ''; // Clear any existing content
+        spriteIndexDisplay.textContent = 'Hover a sprite to see its index';
 
         const emptySprite = Array(16).fill().map(() => Array(16).fill(2));
         const darkColor = monochrome ? [48, 48, 48, 1] : colors[0];
@@ -1585,6 +1664,9 @@ document.addEventListener('DOMContentLoaded', () => {
             spriteElement.style.width = `${tileSizeX}px`;
             spriteElement.style.height = `${tileSizeY}px`;
             spriteElement.style.cursor = 'pointer';
+            spriteElement.addEventListener('pointerenter', () => {
+                spriteIndexDisplay.textContent = `Sprite: ${index}`;
+            });
 
             const spriteCanvas = document.createElement('canvas');
             spriteCanvas.width = tileSizeX;
@@ -2477,14 +2559,35 @@ document.addEventListener('DOMContentLoaded', () => {
                 key.ctrl = true;
 
                 // Ctrl/Cmd + Enter: grab color only (similar to Ctrl + right-click)
-                if (event.key === 'Enter') {
-                    grabSprite(tileKey);
-                    if (event.repeat) { return }
-                    event.preventDefault();
-                    return;
+                //if (event.key === 'Enter') {
+
+                //}
+
+                switch (event.key) { // Chck for ctrl + key for function keys
+                    case 'Enter':
+                        grabSprite(tileKey);
+                        if (event.repeat) { return }
+                        event.preventDefault();
+                        return;
+                    case 'ArrowUp':
+                        event.preventDefault();
+                        nudgeBoard('up');
+                        return;
+                    case 'ArrowDown':
+                        event.preventDefault();
+                        nudgeBoard('down');
+                        return;
+                    case 'ArrowLeft':
+                        event.preventDefault();
+                        nudgeBoard('left');
+                        return;
+                    case 'ArrowRight':
+                        event.preventDefault();
+                        nudgeBoard('right');
+                        return;
                 }
 
-                switch (event.key.toLowerCase()) { // Check the key
+                switch (event.key.toLowerCase()) { // Check for ctrl + key
                     case 'z':
                         if (event.shiftKey) {
                             redoAction();
@@ -2501,9 +2604,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (event.repeat) { return }
                         return;
                     case 'b': // Load Board (planned)
-                        
+
                     case 'n': // Save Board (planned)
-                        
+
                     case ',': // save sprite sheet only
                         //saveSpriteSheet(getSpriteSheet()); // UPDATE (not added yet)
                         showStatusMessage('Sprite sheet saved');
@@ -2558,11 +2661,22 @@ document.addEventListener('DOMContentLoaded', () => {
                                     drawBoard();
                                     updateToolbar();
                                     clearHistory();
+                                    
                                     console.log('Board pasted from clipboard');
                                 }
                             })
                             .catch(err => console.error('Paste failed:', err));
                         showStatusMessage('Board pasted from clipboard');
+                        if (event.repeat) { return }
+                        break;
+                    case 'p': // Take screenshot of canvas and save as PNG
+                        const link = document.createElement('a');
+                        link.download = 'screenshot.png';
+                        link.href = canvas.toDataURL('image/png');
+                        link.click();
+                        showStatusMessage('Screenshot saved as screenshot.png');
+                        link.remove(); // Clean up the link element
+                        event.preventDefault(); // Prevent default action (if any)
                         if (event.repeat) { return }
                         break;
                 }

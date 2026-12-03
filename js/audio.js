@@ -15,6 +15,8 @@ import { getAudioStore } from './ltz.js';
 // Master volume, 0..1. Kept locally because the global Howler.volume()
 // is not readable until an AudioContext exists.
 let masterVolume = 1;
+let scriptMuted = false;
+let userMuted = false;
 
 // key -> Howl   (one decoded instance per track, reused across plays)
 const howls = {};
@@ -418,9 +420,26 @@ export function getMasterVolume() {
     return masterVolume;
 }
 
-/** Mute/unmute everything. Independent of the 0..100 level. */
+/** Current effective mute state. */
+export function isMuted() {
+    return userMuted || scriptMuted;
+}
+
+function applyMuteState() {
+    Howler.mute(isMuted());
+}
+
+/** Set mute state from a script. A user mute remains effective until released. */
 export function setMuted(muted) {
-    Howler.mute(!!muted);
+    scriptMuted = !!muted;
+    applyMuteState();
+}
+
+/** Toggle the user's mute independently of the script's mute state. */
+export function toggleUserMute() {
+    userMuted = !userMuted;
+    applyMuteState();
+    return isMuted();
 }
 
 // ─────────────────────────────────────────────

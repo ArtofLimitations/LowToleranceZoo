@@ -134,7 +134,8 @@ These labels are triggered automatically by the engine:
 | `:shot` | The object is hit by a bullet |
 | `:click` | The player clicks the object |
 | `:bump` | The object bumps into the player |
-| `:collect` | Like :touch but executes following code in one tick |
+| `:collect` / `:item` | Like :touch but immediately runs commands through the first blocking command |
+| `:enter` | On each board entry, run the object's first command before drawing; continue afterward |
 
 ---
 
@@ -196,7 +197,7 @@ These labels are triggered automatically by the engine:
 | `#if condition then #command` | Execute a command if condition is true |
 | `#set flagname` | Set a boolean flag |
 | `#clear flagname` | Clear a boolean flag |
-| `#let $var = value` | Set a global variable |
+| `#let $var = value` | Set a global variable; numeric and random values are resolved once |
 | `#maybe :label` | 50% chance to jump to label |
 | `#maybe #command` | 50% chance to run a command |
 
@@ -204,7 +205,8 @@ These labels are triggered automatically by the engine:
 
 ```
 #if flag then :label
-#if $var = 5 then :label
+#let $num = rnd(1 to 5)
+#if $num = 4 then :label
 #if $a + $b >= 10 then :win
 #if p.ammo < 1 then :warning
 #if rnd(5) = 3 then :lucky
@@ -218,6 +220,7 @@ These labels are triggered automatically by the engine:
 - `p.statname` — player stat (e.g. `p.health`, `p.ammo`, `p.coins`)
 - `rnd(n)` — random integer from 0 to n
 - `rnd(n,m)` — random integer from n to m
+- `#let` evaluates numeric values and random expressions once at assignment; other values remain strings.
 
 ---
 
@@ -257,6 +260,7 @@ These labels are triggered automatically by the engine:
 |---------|-------------|
 | `#shoot [dir]` | Fire a bullet in a direction |
 | `#die` | Remove this object from the board |
+| `#itemDie` | Remove this object and let the player's attempted step onto it complete (use in `:collect`) |
 
 Direction values and modifiers (`seek`, `flow`, `opp`) work the same as movement.
 
@@ -282,6 +286,10 @@ player — nothing is fetched at runtime.
 | `#volume n` | Set global output level, `0`–`100` |
 | `#mute` / `#unmute` | Silence or restore all output (independent of `#volume`) |
 | `#audiostatus` | Log the current audio state to the console |
+
+Press `M` to toggle the user's mute. While the user has muted audio, script
+`#mute` and `#unmute` commands still update their state but have no audible
+effect. The latest script setting applies after the user unmutes.
 
 **Optional arguments** on `#music` / `#play` / `#sfx`:
 
@@ -438,7 +446,7 @@ backend and is not covered — those tests assert the pure logic around it.
 > This section is a placeholder for roadmap items.
 
 - [x] Sound / music support
-- [ ] Audio preview in the editor's audio importer
+- [x] Audio preview in the editor's audio importer
 - [ ] More built-in weapon types
 - [ ] Additional board transition effects
 - [ ] Expanded scripting commands

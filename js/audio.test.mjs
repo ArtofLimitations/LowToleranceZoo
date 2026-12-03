@@ -12,6 +12,9 @@ import {
     detectFormat,
     setMasterVolume,
     getMasterVolume,
+    isMuted,
+    setMuted,
+    toggleUserMute,
     playAudio,
     previewAudio,
     stopAudio,
@@ -101,6 +104,25 @@ setMasterVolume('loud');
 check('rejects non-numeric input', getMasterVolume() === 0, String(getMasterVolume()));
 setMasterVolume(80);
 check('accepts numeric strings (script args are strings)', getMasterVolume() === 0.8, String(getMasterVolume()));
+
+// ── script and user mute precedence ──────────────────────────────────
+check('audio starts unmuted', isMuted() === false);
+setMuted(true);
+check('script mute works', isMuted() === true);
+setMuted(false);
+check('script unmute works', isMuted() === false);
+check('user can mute', toggleUserMute() === true && isMuted() === true && Howler._muted === true);
+setMuted(false);
+check('script unmute is silent while user-muted', isMuted() === true && Howler._muted === true);
+check('user unmute reveals script unmute', toggleUserMute() === false && isMuted() === false && Howler._muted === false);
+setMuted(true);
+check('script mute works after user unmutes', isMuted() === true && Howler._muted === true);
+setMuted(false);
+toggleUserMute();
+setMuted(true);
+setMuted(false);
+check('script mute state updates silently while user-muted', isMuted() === true && Howler._muted === true);
+check('latest script unmute applies after user unmutes', toggleUserMute() === false && isMuted() === false && Howler._muted === false);
 
 // Howler itself ignores out-of-range values rather than clamping, which is
 // why audio.js clamps before delegating.
