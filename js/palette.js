@@ -2,7 +2,7 @@ import Picker from './modules/vanilla-picker.js';
 //import { updateSpriteColor } from './sprite.js';
 
 const container = document.getElementById('paletteContainer');
-const overlay = document.getElementById('overlay');
+let onRequestClose = null;
 
 const recentLength = 5;
 let dark = [0, 0, 0, 1];
@@ -16,40 +16,47 @@ const presetSelect = document.getElementById('presetPaletteSelect');
 const presetImage = document.getElementById('presetPaletteImage');
 const presetStatus = document.getElementById('presetPaletteStatus');
 let eyeDropperActive = false;
+let presetImageCanvas = null;
+let presetImageCanvasSource = '';
 
 export const PALETTE_RGBA = {
+    // Classic 16 VGA / DOS colors
     // --- REDS & BROWNS ---
-    dosRed:      "rgba(170, 0, 0, 1)",         // DOS 4: Low Red
-    dosLightRed: "rgba(255, 85, 85, 1)",       // DOS 12: Light Red
-    dosBrown:    "rgba(170, 85, 0, 1)",           // DOS 6: True DOS Brown / Dark Yellow
+    dosRed: "rgba(170, 0, 0, 1)",
+    dosLightRed: "rgba(255, 85, 85, 1)",
 
     // --- ORANGES & YELLOWS ---
-    dosYellow:     "rgba(255, 255, 85, 1)",        // DOS 14: Light Yellow
+    dosBrown: "rgba(170, 85, 0, 1)",
+    dosYellow: "rgba(255, 255, 85, 1)",
 
     // --- GREENS ---
-    dosLightGreen:     "rgba(85, 255, 85, 1)",      // DOS 10: Light Green
-    dosGreen:          "rgba(0, 170, 0, 1)",        // DOS 2: Low Green
+    dosLightGreen: "rgba(85, 255, 85, 1)",
+    dosGreen: "rgba(0, 170, 0, 1)",
 
     // --- CYANS & TEALS ---
-    dosCyan:          "rgba(0, 170, 170, 1)",           // DOS 3: Low Cyan
-    dosLightCyan:     "rgba(85, 255, 255, 1)",     // DOS 11: Light Cyan
+    dosCyan: "rgba(0, 170, 170, 1)",
+    dosLightCyan: "rgba(85, 255, 255, 1)",
 
     // --- BLUES ---
-    dosBlue:        "rgba(0, 0, 170, 1)",             // DOS 1: Low Blue
-    dosLightBlue:   "rgba(85, 85, 255, 1)",      // DOS 9: Light Blue
+    dosBlue: "rgba(0, 0, 170, 1)",
+    dosLightBlue: "rgba(85, 85, 255, 1)",
 
     // --- PURPLES & MAGENTAS ---
-    dosMagenta:      "rgba(170, 0, 170, 1)",        // DOS 5: Low Magenta
-    dosLightMagenta: "rgba(255, 85, 255, 1)",  // DOS 13: Light Magenta
+    dosMagenta: "rgba(170, 0, 170, 1)",
+    dosLightMagenta: "rgba(255, 85, 255, 1)",
 
     // --- GRAYS & NEUTRALS ---
-    white:        "rgba(255, 255, 255, 1)",            // DOS 15: Bright White
-    dosLightGray:   "rgba(170, 170, 170, 1)",     // DOS 7: Light Gray
-    dosDarkGray:    "rgba(85, 85, 85, 1)",        // DOS 8: Dark Gray
-    black:          "rgba(0, 0, 0, 1)",           // DOS 0: Black
+    white: "rgba(255, 255, 255, 1)",
+    dosLightGray: "rgba(170, 170, 170, 1)",
+    dosDarkGray: "rgba(85, 85, 85, 1)",
+    black: "rgba(0, 0, 0, 1)",
 };
 
 export let currentColors = [[0, 0, 0, 1], [255, 255, 255, 1]];
+
+export function getRecentColors() {
+    return recentColors.map(([rgba]) => rgba.slice());
+}
 
 async function loadPresetImages() {
     try {
@@ -86,6 +93,8 @@ async function loadPresetImages() {
             const file = presetSelect.value;
             presetImage.hidden = !file;
             presetImage.alt = file ? `Color preset: ${file.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')}` : '';
+            presetImageCanvas = null;
+            presetImageCanvasSource = '';
             if (file) {
                 const imageUrl = new URL(`../assets/presets/${encodeURIComponent(file)}`, import.meta.url);
                 presetImage.src = imageUrl.href;
@@ -109,12 +118,79 @@ async function loadPresetImages() {
     }
 }
 
+function applyPresetColor(targetColor, hex) {
+    const color = [
+        parseInt(hex.slice(1, 3), 16),
+        parseInt(hex.slice(3, 5), 16),
+        parseInt(hex.slice(5, 7), 16),
+        1
+    ];
+    updateColor(targetColor === 'dark' ? [color, light] : [dark, color]);
+    presetStatus.textContent = `${targetColor === 'dark' ? 'Dark' : 'Light'} color set to ${hex}.`;
+}
+
+function samplePresetImageColor(event, targetColor) {
+    if (!presetImage.complete || !presetImage.naturalWidth || !presetImage.naturalHeight) {
+        presetStatus.textContent = 'The preset image is not ready to sample.';
+        return;
+    }
+
+    try {
+        const source = presetImage.currentSrc || presetImage.src;
+        if (!presetImageCanvas || presetImageCanvasSource !== source) {
+            presetImageCanvas = document.createElement('canvas');
+            presetImageCanvas.width = presetImage.naturalWidth;
+            presetImageCanvas.height = presetImage.naturalHeight;
+            const context = presetImageCanvas.getContext('2d', { willReadFrequently: true });
+            if (!context) throw new Error('Could not create a canvas context for color sampling.');
+            context.drawImage(presetImage, 0, 0);
+            presetImageCanvasSource = source;
+        }
+
+        const rect = presetImage.getBoundingClientRect();
+        const styles = getComputedStyle(presetImage);
+        const borderLeft = parseFloat(styles.borderLeftWidth) || 0;
+        const borderTop = parseFloat(styles.borderTopWidth) || 0;
+        const contentLeft = rect.left + borderLeft;
+        const contentTop = rect.top + borderTop;
+        const contentWidth = presetImage.clientWidth;
+        const contentHeight = presetImage.clientHeight;
+        const scale = Math.min(
+            contentWidth / presetImage.naturalWidth,
+            contentHeight / presetImage.naturalHeight
+        );
+        const renderedWidth = presetImage.naturalWidth * scale;
+        const renderedHeight = presetImage.naturalHeight * scale;
+        const imageLeft = contentLeft + (contentWidth - renderedWidth) / 2;
+        const imageTop = contentTop + (contentHeight - renderedHeight) / 2;
+        const imageX = Math.floor((event.clientX - imageLeft) / scale);
+        const imageY = Math.floor((event.clientY - imageTop) / scale);
+
+        if (imageX < 0 || imageY < 0 ||
+            imageX >= presetImage.naturalWidth || imageY >= presetImage.naturalHeight) {
+            presetStatus.textContent = 'Click within the visible image to sample a color.';
+            return;
+        }
+
+        const context = presetImageCanvas.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('Could not read the preset image color.');
+        const [red, green, blue] = context.getImageData(imageX, imageY, 1, 1).data;
+        const hex = `#${[red, green, blue]
+            .map(value => value.toString(16).padStart(2, '0'))
+            .join('')}`;
+        applyPresetColor(targetColor, hex);
+    } catch (error) {
+        console.error('Unable to sample a color from the preset image:', error);
+        presetStatus.textContent = 'Could not sample this image. Try another preset.';
+    }
+}
+
 function handlePresetImagePointerDown(event) {
     if (event.button !== 0 && event.button !== 2) return;
     event.preventDefault();
 
     if (!window.EyeDropper) {
-        presetStatus.textContent = 'The EyeDropper API is not available in this browser or context.';
+        samplePresetImageColor(event, event.button === 0 ? 'dark' : 'light');
         return;
     }
     if (eyeDropperActive) return;
@@ -123,15 +199,7 @@ function handlePresetImagePointerDown(event) {
     const eyeDropper = new EyeDropper();
     eyeDropperActive = true;
     eyeDropper.open().then(result => {
-        const hex = result.sRGBHex;
-        const color = [
-            parseInt(hex.slice(1, 3), 16),
-            parseInt(hex.slice(3, 5), 16),
-            parseInt(hex.slice(5, 7), 16),
-            1
-        ];
-        updateColor(targetColor === 'dark' ? [color, light] : [dark, color]);
-        presetStatus.textContent = `${targetColor === 'dark' ? 'Dark' : 'Light'} color set to ${hex}.`;
+        applyPresetColor(targetColor, result.sRGBHex);
     }).catch(error => {
         if (error.name === 'AbortError') {
             presetStatus.textContent = 'Color selection cancelled.';
@@ -356,13 +424,16 @@ function parseRgbaString(rgbaStr) {
     return rgbaStr.match(/[\d.]+/g).map(Number);
 }
 
-function closePalette() {
+export function closePalette() {
     removePaletteEvents();
     container.style.display = 'none';
     currentColors = [dark, light];
-    console.log([dark, light]);
-    overlay.style.display = 'none';
-    addMainEvents();
+    onRequestClose = null;
+}
+
+function requestPaletteClose() {
+    if (onRequestClose) onRequestClose();
+    else closePalette();
 }
 
 function handleKeyboard(event) {
@@ -370,16 +441,14 @@ function handleKeyboard(event) {
 
         case 'Escape':
         case 'Enter':
-            //case 'c':
-            //case 'C':
-            closePalette();
+            requestPaletteClose();
             break;
     }
 }
 
 function addPaletteEvents() {
     document.addEventListener('keydown', handleKeyboard);
-    document.getElementById('paletteContainerClose').addEventListener('click', closePalette);
+    document.getElementById('paletteContainerClose').addEventListener('click', requestPaletteClose);
     document.getElementById('swapColorButton').addEventListener('click', swapColor);
     document.getElementById('blendRightButton').addEventListener('click', blendColor);
     addRecentColorHandlers();
@@ -388,13 +457,15 @@ function addPaletteEvents() {
 
 function removePaletteEvents() {
     document.removeEventListener('keydown', handleKeyboard);
+    document.getElementById('paletteContainerClose').removeEventListener('click', requestPaletteClose);
     document.getElementById('swapColorButton').removeEventListener('click', swapColor);
     document.getElementById('blendRightButton').removeEventListener('click', blendColor);
     removeRecentColorHandlers();
     removeCommonColorsHandler();
 }
 
-export function pickColor() {
+export function pickColor(requestClose = null) {
+    onRequestClose = requestClose;
     container.style.display = 'block';
     if (!colorDark.style.background) colorDark.style.background = '#000';
     if (!colorLight.style.background) colorLight.style.background = '#fff';

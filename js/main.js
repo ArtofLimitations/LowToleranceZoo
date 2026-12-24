@@ -1,12 +1,14 @@
 import { toolbar, updateType, updateLayers } from './toolbar.js';
 import { drawSprite, createDataURL, convertToImageData, adjustColor } from './sprite.js';
-import { editSprite, updateSpriteData } from './sprite-editor.js';
+import { closeSpriteEditor, editSprite, updateSpriteData } from './sprite-editor.js';
+import { createAnimationEditor } from './animation-editor.js';
 import { getDataFromSheet, getSpriteSheet, replaceSpriteSheet } from './sprite-sheet.js';
-import { pickColor, currentColors, updateColor, toolbarSwapColor } from './palette.js';
+import { closePalette, getRecentColors, pickColor, currentColors, updateColor, toolbarSwapColor, PALETTE_RGBA } from './palette.js';
+import { KEY_TYPES, normalizeKeyType } from './player-stats.js';
 import { saveCombinedData, loadCombinedData, saveLtz, loadLtz, loadSpriteSheetDialog } from './file.js';
 import { addAudioToStore, removeAudioFromStore, getAudioStore } from './ltz.js';
 import { previewAudio } from './audio.js';
-import { editObject, getObjectData, scriptLanguage, scriptHighlightStyle } from './object-editor.js';
+import { closeObjectEditor, editObject, getObjectData, scriptLanguage, scriptHighlightStyle } from './object-editor.js';
 import { EditorView, basicSetup } from 'https://esm.sh/codemirror';
 
 const boardScriptEditorTheme = EditorView.theme({
@@ -78,6 +80,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let colors = currentColors;          // colors selected from palette
     let type = 'wall';                   // type of sprite to place. wall, object, sign, passage, item, coin, ammo, invisible
     let currentAmount = 1;               // current value for item amount (ammo, coins, health, etc)
+    let currentKeyType = KEY_TYPES[0];
+    let currentDoorKeyType = KEY_TYPES[0];
+    let animationDefinitions = [];
+    let animationFps = 6;
+    let animationPlaybackMode = 'forward';
     let tileData = { script: '' };       // extra data for tile (script, amount, etc)
     let popup = { active: false, type: null };
     let popupOutsideClickHandler = null;
@@ -109,6 +116,11 @@ document.addEventListener('DOMContentLoaded', () => {
             switchBoardOnDeath: false,   // Whether to switch boards on player death
             deathBoard: 1,               // Board ID to go to on death
             globalScripts: "",           // Any global script text
+            animations: {
+                definitions: [],
+                fps: 6,
+                playbackMode: 'forward'
+            },
             // ...future global settings
         },
 
@@ -130,6 +142,8 @@ document.addEventListener('DOMContentLoaded', () => {
             bulletLimit: options.bulletLimit !== undefined ? options.bulletLimit : 256,
             playerLocked: options.playerLocked || false,
             playerCanAttack: options.playerCanAttack !== undefined ? options.playerCanAttack : true,
+            canReset: options.canReset !== undefined ? options.canReset : false,
+            canSave: options.canSave !== undefined ? options.canSave : true,
             boardName: options.boardName || `Board ${boardId}`,
             boardScript: options.boardScript || "",
             // ...future board settings can be added here
@@ -339,48 +353,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         drawSpritesAt();
         drawCursor();
-    }
-
-    function drawSprites() {
-        // Collect keys and sort by layer (ascending)
-        const sortedKeys = Object.keys(placedSprites)
-            .map(key => key.split(',').map(Number)) // Convert to arrays of [l, x, y]
-            .sort(([l1], [l2]) => l1 - l2); // Sort by the layer (l1, l2)
-
-        for (const [l, x, y] of sortedKeys) {
-            // Skip the layer if it is in the hiddenLayers set
-            if (hiddenLayers.has(l)) continue;
-
-            const layerOpacity = getLayerOpacity(l);
-            if (layerOpacity <= 0) continue;
-
-            if (x < tilesX && y < tilesY) {
-                const spriteInfo = placedSprites[`${l},${x},${y}`];
-                //drawSprite(x, y, tileSizeX, tileSizeY, spriteInfo.sprite, spriteInfo.color); // draw sprite from sprite.js with array data
-                if (spriteInfo) {
-                    ctx.save();
-                    ctx.globalAlpha = layerOpacity;
-                    if (spriteInfo.type === 'passage') {
-                        ctx.save()
-                        ctx.globalAlpha = layerOpacity * 0.5
-                        ctx.fillStyle = rgba(colors[0]); // Set color for the passage
-                        ctx.fillRect(x * tileSizeX, y * tileSizeY, tileSizeX, tileSizeY); // Draw the passage area
-                        ctx.fillStyle = rgba(colors[1]); // Set color for the passage
-                        ctx.fillRect(x * tileSizeX + tileSizeX / 4, y * tileSizeY + tileSizeX / 4, tileSizeX / 2, tileSizeY / 2); // Draw the passage area
-
-                        ctx.font = `${tileSizeY / 2}px Arial`;
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillStyle = 'white'; // Text color
-                        ctx.fillText('P', x * tileSizeX + tileSizeX / 2, y * tileSizeY + tileSizeY / 2);
-                        ctx.restore();
-                    } else {
-                        drawSprite(x, y, tileSizeX, tileSizeY, spriteInfo.sprite, spriteInfo.color);
-                    }
-                    ctx.restore();
-                }
-            }
-        }
     }
 
     function drawSpritesAt(x = null, y = null) {
@@ -868,7 +840,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showStatusMessage(`Board nudged ${direction}`);
     }
 
-    function placeSprite(key, sprite, type, logHistory = true) {
+    function placeSprite(key, sprite, type, logHistory = true, options = {}) {
         const tileKey = key;
         const tilePayload = {
             sprite: sprite,
@@ -900,6 +872,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (type === 'item' || type === 'coin' || type === 'ammo') {
             tilePayload.data = {
                 value: currentAmount,
+            };
+        }
+
+        if (type === 'key') {
+            tilePayload.data = {
+                keyType: normalizeKeyType(options.keyType || currentKeyType),
+            };
+        }
+
+        if (type === 'door') {
+            tilePayload.data = {
+                keyType: normalizeKeyType(options.keyType || currentDoorKeyType),
+                message: options.message ?? '',
             };
         }
 
@@ -1079,6 +1064,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
         worldSaveData.worldSettings = Object.keys(worldSettingsData).length ? worldSettingsData : worldSaveData.worldSettings;
         worldSaveData.boardSettings = JSON.parse(JSON.stringify(boardSettingsData || {}));
+        const savedAnimations = worldSettingsData.animations || {};
+        animationDefinitions = Array.isArray(savedAnimations.definitions) ? savedAnimations.definitions : [];
+        animationFps = Number.isFinite(savedAnimations.fps)
+            ? Math.max(1, Math.min(60, savedAnimations.fps))
+            : 6;
+        animationPlaybackMode = ['forward', 'backward', 'pingpong', 'shuffle'].includes(savedAnimations.playbackMode)
+            ? savedAnimations.playbackMode
+            : 'forward';
+        worldSaveData.worldSettings.animations = {
+            definitions: animationDefinitions,
+            fps: animationFps,
+            playbackMode: animationPlaybackMode
+        };
 
         // Ensure every board has settings (fills in new defaults without overwriting existing values)
         boardList.forEach(([boardId, boardName]) => {
@@ -1115,6 +1113,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function handleToolbarClick(options = {}) {
         if (options.popup) {
+            if (options.popup === 'spriteEditor') {
+                openSpriteEditor();
+                return;
+            }
+            if (options.popup === 'palette') {
+                openPalette();
+                return;
+            }
+            if (options.popup === 'spriteGallery') {
+                spriteSelect();
+                return;
+            }
             if (options.popup === 'boardInfo') {
                 boardInfo();
                 return;
@@ -1169,6 +1179,37 @@ document.addEventListener('DOMContentLoaded', () => {
         updateToolbar();
         drawBoard();
     };
+
+    function openSpriteEditor() {
+        openPopup('spriteContainer');
+        popupCloseCallback = closeSpriteEditor;
+        editSprite(currentSprite, (newIndex) => {
+            currentSprite = newIndex;
+            updateSpriteData(currentSprite);
+            updateToolbar();
+            drawBoard();
+        }, closePopup);
+    }
+
+    function openPalette() {
+        openPopup('paletteContainer');
+        popupCloseCallback = () => {
+            closePalette();
+            colors = currentColors.map(color => color.slice());
+            updateToolbar();
+            drawBoard();
+        };
+        pickColor(closePopup);
+    }
+
+    function openObjectEditor(editType, script, tileKey) {
+        openPopup('editorContainer');
+        popupCloseCallback = () => {
+            closeObjectEditor();
+            enterPressed = false;
+        };
+        editObject(editType, script, tileKey, handleObjectScript, closePopup);
+    }
 
     /*function handleToolbarClick(layer = currentLayer, hidden = hiddenLayers, spriteType = type) {
         currentLayer = layer;
@@ -1415,15 +1456,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const startXInput = document.getElementById('boardInfoStartX');
         const startYInput = document.getElementById('boardInfoStartY');
         const startLayerInput = document.getElementById('boardInfoStartLayer');
+        // Checkboxes
         const reenterInput = document.getElementById('boardInfoReenter');
         const darkInput = document.getElementById('boardInfoDark');
         const nightInput = document.getElementById('boardInfoNight');
         const lockedInput = document.getElementById('boardInfoLocked');
         const canAttackInput = document.getElementById('boardInfoCanAttack');
+        const canResetInput = document.getElementById('boardInfoCanReset');
+        const canSaveInput = document.getElementById('boardInfoCanSave');
+        // Linked board dropdowns
         const northInput = document.getElementById('boardInfoNorth');
         const eastInput = document.getElementById('boardInfoEast');
         const southInput = document.getElementById('boardInfoSouth');
         const westInput = document.getElementById('boardInfoWest');
+        // Script editor
         const scriptEditorHost = document.getElementById('boardInfoScript');
         let scriptEditor = null;
 
@@ -1459,10 +1505,12 @@ document.addEventListener('DOMContentLoaded', () => {
         startYInput.value = settings.playerStart?.y ?? 0;
         startLayerInput.value = settings.playerStart?.layer ?? 2;
         reenterInput.checked = !!settings.reenterWhenHurt;
-        darkInput.checked = !!settings.dark;
-        nightInput.checked = !!settings.nightMode;
+        darkInput.checked = !!settings.dark; // NOT IMPLEMENTED YET
+        nightInput.checked = !!settings.nightMode; // nightMode is a boolean, defaulting to false if undefined
         lockedInput.checked = !!settings.playerLocked; // playerLocked is a boolean, defaulting to false if undefined
-        canAttackInput.checked = !!settings.playerCanAttack;
+        canAttackInput.checked = !!settings.playerCanAttack; // playerCanAttack is a boolean, defaulting to false if undefined
+        canResetInput.checked = !!settings.canReset;
+        canSaveInput.checked = !!settings.canSave;
         scriptEditor = new EditorView({
             doc: settings.boardScript || '',
             extensions: [
@@ -1597,73 +1645,265 @@ document.addEventListener('DOMContentLoaded', () => {
         addPopupOutsideClickHandler();
     }
 
-
-    function spriteSelect() { // Select from a list of sprites
-        popup.active = true;
-        popup.type = 'selectSpriteBox';
-
-        overlay.style.display = 'block';
-
-        const spriteContainer = document.getElementById('selectSpriteBox');
-        spriteContainer.style.display = 'flex';
-
-        const handleSpriteSelectClose = (event) => {
-            if (!popup.active || popup.type !== 'selectSpriteBox') {
-                removePopupKeydownHandler();
-                return;
-            }
-            if (event.key === 'Enter' || event.key === 'Escape') {
-                event.preventDefault();
-                closePopup();
-            }
-        };
-        addPopupKeydownHandler(handleSpriteSelectClose);
-        const spriteCloseBtn = document.getElementById('selectSpriteClose');
-        if (spriteCloseBtn) spriteCloseBtn.onclick = () => closePopup();
-
-        const spriteSheet = getSpriteSheet();
-        const spriteSheetLength = spriteContainer.querySelector('.spriteSheetLength');
-        if (!spriteSheetLength) {
-            throw new Error('Sprite selector is missing its sprite count element.');
-        }
-        spriteSheetLength.textContent = `(${spriteSheet.length}/${tileSetLength})`;
-
-        const monochromeToggle = spriteContainer.querySelector('#spriteMonochromeToggle');
-        if (!monochromeToggle) {
-            throw new Error('Sprite selector is missing its monochrome toggle.');
-        }
-        //monochromeToggle.checked = false;
-        monochromeToggle.checked = monochromeToggle.checked; // Ensure the toggle reflects the current state
-        const renderSpriteGallery = () => createSpriteGallery(spriteSheet, (index) => {
-            currentSprite = index;
-            console.log('Selected sprite:', index);
-            updateSpriteData(currentSprite);
-            closePopup();
-        }, monochromeToggle.checked);
-        monochromeToggle.onchange = renderSpriteGallery;
-        renderSpriteGallery();
+    function colorToHex(color) {
+        return `#${color.slice(0, 3)
+            .map(channel => Math.round(Math.max(0, Math.min(255, channel))).toString(16).padStart(2, '0'))
+            .join('')}`;
     }
 
-    function createSpriteGallery(spriteSheet, onSpriteClick, monochrome = false) {
+    function hexToColor(hex) {
+        return [
+            parseInt(hex.slice(1, 3), 16),
+            parseInt(hex.slice(3, 5), 16),
+            parseInt(hex.slice(5, 7), 16),
+            1
+        ];
+    }
+
+    function openSpritePicker({
+        initialSprite = currentSprite,
+        initialColors = colors,
+        showColorControls = false
+    } = {}) {
+        const spriteContainer = document.getElementById('selectSpriteBox');
+        const gallery = document.getElementById('spriteGallery');
+        const spriteIndexDisplay = document.getElementById('spriteHoverIndex');
+        const spriteSheetLength = spriteContainer?.querySelector('.spriteSheetLength');
+        const monochromeToggle = spriteContainer?.querySelector('#spriteMonochromeToggle');
+        const colorControls = spriteContainer?.querySelector('#spritePickerColors');
+        const darkColorInput = spriteContainer?.querySelector('#spritePickerDarkColor');
+        const lightColorInput = spriteContainer?.querySelector('#spritePickerLightColor');
+        const recentColorList = spriteContainer?.querySelector('#spritePickerRecentColors');
+        const closeButton = spriteContainer?.querySelector('#selectSpriteClose');
+
+        if (!spriteContainer || !gallery || !spriteIndexDisplay || !spriteSheetLength ||
+            !monochromeToggle || !colorControls || !darkColorInput || !lightColorInput ||
+            !recentColorList || !closeButton) {
+            throw new Error('Sprite selector is missing required controls.');
+        }
+
+        const spriteSheet = getSpriteSheet();
+        const selectedColors = initialColors.map(color => color.slice());
+        const previousState = {
+            active: popup.active,
+            type: popup.type,
+            overlayDisplay: overlay.style.display,
+            focusTarget: document.activeElement,
+            keydownHandler: popupKeydownHandler,
+            outsideClickHandler: popupOutsideClickHandler
+        };
+
+        removePopupKeydownHandler();
+        removePopupOutsideClickHandler();
+
+        return new Promise(resolve => {
+            let finished = false;
+            const finish = result => {
+                if (finished) return;
+                finished = true;
+
+                document.removeEventListener('keydown', handleKeydown, true);
+                document.removeEventListener('mousedown', handleOutsideClick, true);
+                monochromeToggle.removeEventListener('change', renderSpriteGallery);
+                darkColorInput.removeEventListener('change', updateDarkColor);
+                lightColorInput.removeEventListener('change', updateLightColor);
+                closeButton.removeEventListener('click', cancel);
+
+                spriteContainer.style.display = 'none';
+                popup.active = previousState.active;
+                popup.type = previousState.type;
+                overlay.style.display = previousState.overlayDisplay;
+
+                if (previousState.keydownHandler) {
+                    popupKeydownHandler = previousState.keydownHandler;
+                    document.addEventListener('keydown', previousState.keydownHandler);
+                }
+                if (previousState.outsideClickHandler) {
+                    popupOutsideClickHandler = previousState.outsideClickHandler;
+                    document.addEventListener('mousedown', previousState.outsideClickHandler);
+                }
+
+                if (previousState.focusTarget?.isConnected && previousState.focusTarget.focus) {
+                    previousState.focusTarget.focus();
+                } else {
+                    canvas.focus();
+                }
+                resolve(result);
+            };
+
+            const cancel = () => finish(null);
+            const handleKeydown = event => {
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                cancel();
+            };
+            const handleOutsideClick = event => {
+                if (spriteContainer.contains(event.target)) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                cancel();
+            };
+            const updateDarkColor = () => {
+                selectedColors[0] = hexToColor(darkColorInput.value);
+                renderSpriteGallery();
+            };
+            const updateLightColor = () => {
+                selectedColors[1] = hexToColor(lightColorInput.value);
+                renderSpriteGallery();
+            };
+            const renderRecentColors = () => {
+                recentColorList.replaceChildren();
+                const recentColors = getRecentColors();
+                if (!recentColors.length) {
+                    const emptyMessage = document.createElement('span');
+                    emptyMessage.className = 'sprite-picker-recent-empty';
+                    emptyMessage.textContent = 'None yet';
+                    recentColorList.appendChild(emptyMessage);
+                    return;
+                }
+
+                recentColors.forEach((color, index) => {
+                    const pair = document.createElement('span');
+                    pair.className = 'sprite-picker-recent-pair';
+                    ['dark', 'light'].forEach((target, colorIndex) => {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = target === 'dark' ? 'D' : 'L';
+                        button.style.backgroundColor = `rgba(${color.join(',')})`;
+                        button.setAttribute('aria-label', `Set ${target} color to recent color ${index + 1}`);
+                        button.title = `Set ${target} color to recent color ${index + 1}`;
+                        button.addEventListener('click', () => {
+                            selectedColors[colorIndex] = color.slice();
+                            const input = colorIndex === 0 ? darkColorInput : lightColorInput;
+                            input.value = colorToHex(color);
+                            renderSpriteGallery();
+                        });
+                        pair.appendChild(button);
+                    });
+                    recentColorList.appendChild(pair);
+                });
+            };
+            const selectSprite = index => {
+                finish({
+                    sprite: index,
+                    colors: selectedColors.map(color => color.slice())
+                });
+            };
+            const renderSpriteGallery = () => createSpriteGallery(
+                spriteSheet,
+                selectedColors,
+                monochromeToggle.checked,
+                initialSprite,
+                selectSprite
+            );
+
+            popup.active = true;
+            popup.type = 'selectSpriteBox';
+            overlay.style.display = 'block';
+            spriteContainer.style.display = 'flex';
+            spriteSheetLength.textContent = `(${spriteSheet.length}/${tileSetLength})`;
+            colorControls.hidden = !showColorControls;
+            darkColorInput.value = colorToHex(selectedColors[0]);
+            lightColorInput.value = colorToHex(selectedColors[1]);
+
+            monochromeToggle.addEventListener('change', renderSpriteGallery);
+            darkColorInput.addEventListener('change', updateDarkColor);
+            lightColorInput.addEventListener('change', updateLightColor);
+            closeButton.addEventListener('click', cancel);
+            document.addEventListener('keydown', handleKeydown, true);
+            document.addEventListener('mousedown', handleOutsideClick, true);
+
+            renderRecentColors();
+            renderSpriteGallery();
+            gallery.querySelector('.sprite-item.selected')?.focus();
+        });
+    }
+
+    async function spriteSelect() {
+        const selection = await openSpritePicker({
+            initialSprite: currentSprite,
+            initialColors: colors
+        });
+        if (!selection) return;
+
+        currentSprite = selection.sprite;
+        updateSpriteData(currentSprite);
+        updateToolbar();
+    }
+
+    function openAnimationEditor({
+        initialAnimations = animationDefinitions,
+        initialFps = animationFps,
+        initialPlaybackMode = animationPlaybackMode,
+        onSave = (animations, fps, playbackMode) => {
+            animationDefinitions = animations;
+            animationFps = fps;
+            animationPlaybackMode = playbackMode;
+            worldSaveData.worldSettings.animations = {
+                definitions: JSON.parse(JSON.stringify(animations)),
+                fps,
+                playbackMode
+            };
+            console.log('Saved animation definitions:', { fps, playbackMode, animations });
+        }
+    } = {}) {
+        const container = document.getElementById('animationEditor');
+        if (!container) throw new Error('Animation editor popup is missing.');
+
+        const animationEditor = createAnimationEditor({
+            initialAnimations,
+            initialFps,
+            initialPlaybackMode,
+            initialSprite: currentSprite,
+            pickSprite: async frame => {
+                container.style.display = 'none';
+                try {
+                    return await openSpritePicker({
+                        initialSprite: frame.sprite,
+                        initialColors: frame.colors,
+                        showColorControls: true
+                    });
+                } finally {
+                    if (popup.active && popup.type === 'animationEditor') {
+                        container.style.display = 'flex';
+                    }
+                }
+            },
+            onSave,
+            onRequestClose: closePopup
+        });
+
+        openPopup('animationEditor');
+        popupCloseCallback = animationEditor.save;
+        addPopupOutsideClickHandler();
+        addPopupKeydownHandler(event => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            closePopup();
+        });
+        animationEditor.open();
+    }
+
+    function createSpriteGallery(spriteSheet, colorPair, monochrome, selectedSprite, onSpriteSelect) {
         console.log('Creating sprite gallery...', spriteSheet);
         const gallery = document.getElementById('spriteGallery');
         const spriteIndexDisplay = document.getElementById('spriteHoverIndex');
-        if (!spriteIndexDisplay) {
-            throw new Error('Sprite selector is missing its sprite index display.');
-        }
 
         gallery.innerHTML = ''; // Clear any existing content
         spriteIndexDisplay.textContent = 'Hover a sprite to see its index';
 
         const emptySprite = Array(16).fill().map(() => Array(16).fill(2));
-        const darkColor = monochrome ? [48, 48, 48, 1] : colors[0];
-        const lightColor = monochrome ? [255, 255, 255, 1] : colors[1];
+        const darkColor = monochrome ? [48, 48, 48, 1] : colorPair[0];
+        const lightColor = monochrome ? [250, 250, 250, 1] : colorPair[1];
         for (let index = 1; index < spriteSheet.length; index++) {
-            const spriteElement = document.createElement('div');
+            const spriteElement = document.createElement('button');
+            spriteElement.type = 'button';
             spriteElement.classList.add('sprite-item');
+            spriteElement.setAttribute('aria-label', `Select sprite ${index}`);
             spriteElement.style.width = `${tileSizeX}px`;
             spriteElement.style.height = `${tileSizeY}px`;
-            spriteElement.style.cursor = 'pointer';
+            if (index === selectedSprite) spriteElement.classList.add('selected');
             spriteElement.addEventListener('pointerenter', () => {
                 spriteIndexDisplay.textContent = `Sprite: ${index}`;
             });
@@ -1677,13 +1917,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 0
             );
             spriteElement.appendChild(spriteCanvas);
-
-            // Add a click event to change the current sprite
-            spriteElement.onclick = () => {
-                currentSprite = index;
-                onSpriteClick(index); // Callback for additional actions
-                console.log(`Selected sprite: ${index}`);
-            };
+            spriteElement.addEventListener('click', () => onSpriteSelect(index));
 
             gallery.appendChild(spriteElement);
         };
@@ -1877,15 +2111,13 @@ document.addEventListener('DOMContentLoaded', () => {
         selectContainer.innerHTML = `<strong>Select Push Tile Type:</strong>`;
 
         const options = ['EW', 'NS', 'ANY']; // Push tile types options (east-west, north-south, any direction)
-        const optionButtons = []; // Store the button type elemements 
+        const optionInputs = [];
         let selectedIndex = options.indexOf(current); // Index for which button is selected when using keyboard
         if (selectedIndex < 0) selectedIndex = options.indexOf('ANY');
 
-        const updateSelection = () => { // Style the selected button
-            optionButtons.forEach((button, index) => {
-                const selected = index === selectedIndex;
-                button.style.fontWeight = selected ? 'bold' : 'normal';
-                button.style.background = selected ? '#5f76aa' : '';
+        const updateSelection = () => {
+            optionInputs.forEach((input, index) => {
+                input.checked = index === selectedIndex;
             });
         };
         const selectOption = (index) => {
@@ -1895,14 +2127,26 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         options.forEach(option => {
-            const btn = document.createElement('button');
-            btn.textContent = option;
-            btn.className = 'inputField';
-            btn.onclick = () => selectOption(options.indexOf(option));
-            selectContainer.appendChild(btn);
-            optionButtons.push(btn);
+            const label = document.createElement('label');
+            label.className = 'push-type-option';
+
+            const input = document.createElement('input');
+            input.type = 'radio';
+            input.name = 'pushTileType';
+            input.value = option;
+            input.checked = option === options[selectedIndex];
+            input.addEventListener('change', () => {
+                selectedIndex = options.indexOf(option);
+                selectOption(selectedIndex);
+            });
+
+            const text = document.createElement('span');
+            text.textContent = option;
+
+            label.append(input, text);
+            selectContainer.appendChild(label);
+            optionInputs.push(input);
         });
-        updateSelection();
 
         selectContainer.onkeydown = (event) => {
             if (event.key === 'Escape') { // Esc key. Close. No change
@@ -1913,7 +2157,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (event.key === 'Enter') { // Select current option then close
                 if (event.target.id === 'pushTypeClose') return;
                 event.preventDefault();
-                const focusedOptionIndex = optionButtons.indexOf(event.target);
+                const focusedOptionIndex = optionInputs.indexOf(event.target);
                 selectOption(focusedOptionIndex >= 0 ? focusedOptionIndex : selectedIndex);
                 return;
             }
@@ -1949,7 +2193,106 @@ document.addEventListener('DOMContentLoaded', () => {
         selectCloseBtn.onclick = () => closePopup();
     }
 
+    function configureKeyDoor(tileKey, tileType, existingTile = null) {
+        const container = document.getElementById('keyDoorConfig');
+        const title = document.getElementById('keyDoorTitle');
+        const keyTypeSelect = document.getElementById('keyDoorType');
+        const messageRow = document.getElementById('keyDoorMessageRow');
+        const messageInput = document.getElementById('keyDoorMessage');
+        const confirmButton = document.getElementById('keyDoorConfirm');
+        const cancelButton = document.getElementById('keyDoorCancel');
+        const closeButton = document.getElementById('keyDoorClose');
+        const isDoor = tileType === 'door';
+
+        if (!container || !title || !keyTypeSelect || !messageRow || !messageInput ||
+            !confirmButton || !cancelButton || !closeButton) {
+            throw new Error('Key and door configuration popup is missing required controls.');
+        }
+
+        const initialKeyType = normalizeKeyType(
+            existingTile?.data?.keyType || (isDoor ? currentDoorKeyType : currentKeyType)
+        );
+        keyTypeSelect.replaceChildren();
+        KEY_TYPES.forEach((keyType) => {
+            const option = document.createElement('option');
+            option.value = keyType;
+            option.textContent = `${keyType[0].toUpperCase()}${keyType.slice(1)}`;
+            keyTypeSelect.appendChild(option);
+        });
+        keyTypeSelect.value = initialKeyType;
+
+        title.textContent = existingTile
+            ? `Edit ${isDoor ? 'Door' : 'Key'}`
+            : `Configure ${isDoor ? 'Door' : 'Key'}`;
+        messageRow.hidden = !isDoor;
+        messageInput.value = isDoor
+            ? String(existingTile?.data?.message ?? '')
+            : '';
+
+        const updateMessagePlaceholder = () => {
+            const label = keyTypeSelect.value[0].toUpperCase() + keyTypeSelect.value.slice(1);
+            messageInput.placeholder = `This door needs a ${label} key.`;
+        };
+        updateMessagePlaceholder();
+
+        const saveConfiguration = () => {
+            const selectedType = normalizeKeyType(keyTypeSelect.value);
+            const message = messageInput.value.trim();
+
+            if (isDoor) {
+                currentDoorKeyType = selectedType;
+            } else {
+                currentKeyType = selectedType;
+            }
+
+            if (existingTile) {
+                const updatedTile = deepCopyTile(existingTile);
+                updatedTile.data = {
+                    ...(updatedTile.data || {}),
+                    keyType: selectedType,
+                };
+                if (isDoor) updatedTile.data.message = message;
+                setTile(tileKey, updatedTile);
+            } else {
+                type = tileType;
+                placeSprite(tileKey, currentSprite, tileType, true, {
+                    keyType: selectedType,
+                    ...(isDoor ? { message } : {}),
+                });
+            }
+
+            drawBoard();
+            updateToolbar();
+            closePopup();
+        };
+
+        confirmButton.textContent = existingTile ? 'Save' : `Place ${isDoor ? 'Door' : 'Key'}`;
+        confirmButton.onclick = saveConfiguration;
+        cancelButton.onclick = () => closePopup();
+        closeButton.onclick = () => closePopup();
+        keyTypeSelect.onchange = updateMessagePlaceholder;
+
+        openPopup('keyDoorConfig');
+        addPopupOutsideClickHandler();
+        container.onkeydown = (event) => {
+            if (!popup.active || popup.type !== 'keyDoorConfig') {
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closePopup();
+            } else if (event.key === 'Enter' && event.target !== messageInput) {
+                event.preventDefault();
+                saveConfiguration();
+            }
+        };
+        keyTypeSelect.focus();
+    }
+
     const quickMenuPopups = new Set(['extraTerrain', 'extraItems', 'extraCreatures']);
+    const editorModalPopups = new Set([
+        'spriteContainer', 'paletteContainer', 'editorContainer', 'keyDoorConfig', 'animationEditor'
+    ]);
 
     const popupHandlers = {
         extraItems: {
@@ -1969,19 +2312,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 closePopup();
             },
             k: (tileKey) => {
-                type = 'key'; // Set type to key item
-                placeSprite(tileKey, currentSprite, 'key');
-                closePopup();
+                configureKeyDoor(tileKey, 'key');
             },
             d: (tileKey) => {
-                type = 'door'; // Set type to door
-                placeSprite(tileKey, currentSprite, 'door');
-                closePopup();
+                configureKeyDoor(tileKey, 'door');
             },
             i: (tileKey) => {
                 placeSprite(tileKey, currentSprite, 'sign'); // Place sprite
-                if (placedSprites[tileKey]) editObject('object', '', tileKey, handleObjectScript); // open object script editor from object-editor.js
                 closePopup();
+                if (placedSprites[tileKey]) openObjectEditor('object', '', tileKey);
             }
         },
         extraTerrain: {
@@ -2182,6 +2521,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (util[keycode]) {
             event.preventDefault();
         }
+        if (popup.active && editorModalPopups.has(popup.type)) return;
 
         if (!popup.active) { // use different key events for popups like the board selector
 
@@ -2256,11 +2596,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         grabSprite(tileKey);
                         if (placedSprites[tileKey]) {
                             if (placedSprites[tileKey].type === 'sign') {
-                                editObject('text', placedSprites[tileKey].data.script, tileKey, handleObjectScript); // open object script editor from object-editor.js
+                                enterPressed = true;
+                                openObjectEditor('text', placedSprites[tileKey].data.script, tileKey);
+                                return;
                                 //placedSprites[tileKey].data.text = getObjectData(tileKey);
                             }
                             if (placedSprites[tileKey].type === 'object') {
-                                editObject('object', placedSprites[tileKey].data.script, tileKey, handleObjectScript); // open object script editor from object-editor.js
+                                enterPressed = true;
+                                openObjectEditor('object', placedSprites[tileKey].data.script, tileKey);
+                                return;
                                 //placedSprites[tileKey].data.script = getObjectData(tileKey);
                             }
                             if (placedSprites[tileKey].type === 'passage') { // need to set passage ID
@@ -2276,6 +2620,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                                 selectAmount('Enter quantity:', placedSprites[tileKey].data.value, tileKey); // open item selector for selecting amount of items
                                 console.log('item amount: ', placedSprites[tileKey].data.value);
+                            }
+                            if (placedSprites[tileKey].type === 'key' || placedSprites[tileKey].type === 'door') {
+                                configureKeyDoor(tileKey, placedSprites[tileKey].type, placedSprites[tileKey]);
                             }
                             if (placedSprites[tileKey].type === 'push') {
                                 selectPushType(placedSprites[tileKey].data.pushType || 'ANY', tileKey); // open push type selector for selecting push type
@@ -2362,28 +2709,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 switch (event.key.toLowerCase()) {
                     case 'e':
-                        removeMainEvents();
-                        editSprite(currentSprite, (newIndex) => {
-                            // callback from sprite editor when it changes or closes
-                            currentSprite = newIndex;
-                            updateSpriteData(currentSprite);
-                            updateToolbar();
-                            drawBoard();
-                            canvas.focus();
-                        });
+                        openSpriteEditor();
                         if (event.repeat) { return }
                         break;
                     case 'c':
-                        removeMainEvents();
-                        pickColor(); // Open color picker from palette.js
-                        if (event.repeat) { return }
-                        break;
+                        if (event.repeat) return;
+                        openPalette();
+                        return;
                     case 'x':
                         // Swap light and dark colors
                         colors = toolbarSwapColor();
                         updateColor(colors);
                         updateToolbar();
                         drawBoard();
+                        if (event.repeat) { return }
+                        break;
+                    case 'a':
+                        // open the animation editor
+                        openAnimationEditor();
                         if (event.repeat) { return }
                         break;
                     case '=':
@@ -2415,7 +2758,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     case '.':
                         placeSprite(tileKey, currentSprite, 'sign'); // Place sprite
                         if (placedSprites[tileKey]) {
-                            editObject('object', '', tileKey, handleObjectScript); // open object script editor from object-editor.js
+                            openObjectEditor('object', '', tileKey);
+                            return;
                         }
                         if (event.repeat) { return }
                         break;
@@ -2423,7 +2767,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         event.preventDefault();
                         placeSprite(tileKey, currentSprite, 'object'); // Place sprite
                         if (placedSprites[tileKey]) {
-                            editObject('object', '', tileKey, handleObjectScript); // open object script editor from object-editor.js
+                            grabSprite(tileKey);
+                            openObjectEditor('object', '', tileKey);
+                            return;
                         }
                         grabSprite(tileKey);
                         if (event.repeat) { return }
@@ -2679,6 +3025,17 @@ document.addEventListener('DOMContentLoaded', () => {
                         event.preventDefault(); // Prevent default action (if any)
                         if (event.repeat) { return }
                         break;
+                    case 'j': // Test the sprite and color picker
+                        event.preventDefault();
+                        if (event.repeat) return;
+                        openSpritePicker({
+                            initialSprite: currentSprite,
+                            initialColors: colors,
+                            showColorControls: true
+                        }).then(selection => {
+                            if (selection) console.log('Sprite picker selection:', selection);
+                        });
+                        return;
                 }
             }
         } // end of popup check
@@ -2694,6 +3051,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (event.repeat) return;
             }
         }
+        if (popup.active && editorModalPopups.has(popup.type)) return;
 
         /*if (mouse.mode === 'paint') {
             if (placedSprites[tileKey] && placedSprites[tileKey].type === 'player');
@@ -2719,10 +3077,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // ######################################
-    // EVENT LISTENERS
+    // MAIN EVENT LISTENERS
     // ######################################
 
-    window.addMainEvents = function () {
+    function addMainEvents() {
         // Handle events for mouse
         canvas.addEventListener('mousedown', handleClick);
         canvas.addEventListener('mouseup', () => { mouse.down = false; });
@@ -2745,15 +3103,6 @@ document.addEventListener('DOMContentLoaded', () => {
         canvas.focus();
     }
 
-    window.removeMainEvents = function () {
-        canvas.removeEventListener('mousedown', handleClick);
-        canvas.removeEventListener('mouseup', () => { });
-        canvas.removeEventListener("mousemove", handleMouseMove);
-
-        canvas.removeEventListener('keydown', handleKeyboard);
-        canvas.removeEventListener('keyup', () => { });
-    }
-
     editorToolbar.onclick = () => {
         colors = currentColors;
     }
@@ -2763,7 +3112,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     overlay.addEventListener('mousedown', function (event) {
         if (popup.active) {
-            // Optionally check if event.target === overlay to only close when clicking the background
+            event.preventDefault();
             closePopup();
         }
     });

@@ -7,6 +7,7 @@ import Picker from './modules/vanilla-picker.js';
 const container = document.getElementById('editorContainer');
 const title = container.querySelector('strong');
 const editorHost = document.getElementById('codeEditor');
+const closeButton = document.getElementById('editorContainerClose');
 let tileKey = null;
 let objectText = '';
 let callbackFunction = () => { };
@@ -16,6 +17,7 @@ let colorPicker = null;
 let colorPickerAnchor = null;
 let activeColorRange = null;
 let colorPickerEscapeListenerAdded = false;
+let onRequestClose = null;
 
 export function getObjectData(key) {
     console.log('objectData: ', objectText);
@@ -95,10 +97,10 @@ const editorTheme = EditorView.theme({
         backgroundColor: '#41414173'
     },
     '.cm-scrollbox-content': {
-        backgroundColor: '#181818'
+        color: '#fffb00'
     },
     '.cm-scrollbox-delimiter': {
-        backgroundColor: '#181818',
+        /*backgroundColor: '#181818',*/
         color: '#9fd3bb'
     },
     '.cm-scrollbox-link': {
@@ -382,29 +384,43 @@ function closeEditor() {
     const result = editingSignText ? getEditorContent(source) : source;
     objectText = result;
     removeObjectEvents();
-    addMainEvents();
     container.style.display = 'none';
     callbackFunction(result, tileKey);
+    onRequestClose = null;
 }
 
 function handleKeyboard(event) {
-    if (event.key === 'Escape') closeEditor();
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        if (onRequestClose) onRequestClose();
+        else closeEditor();
+    }
 }
 
 function addObjectEvents() {
     document.addEventListener('keydown', handleKeyboard);
-    document.getElementById('editorContainerClose').addEventListener('click', closeEditor);
+    closeButton.addEventListener('click', requestEditorClose);
 }
 
 function removeObjectEvents() {
     document.removeEventListener('keydown', handleKeyboard);
-    document.getElementById('editorContainerClose').removeEventListener('click', closeEditor);
+    closeButton.removeEventListener('click', requestEditorClose);
 }
 
-export function editObject(type, script, key, callback) {
+function requestEditorClose() {
+    if (onRequestClose) onRequestClose();
+    else closeEditor();
+}
+
+export function closeObjectEditor() {
+    closeEditor();
+}
+
+export function editObject(type, script, key, callback, requestClose = null) {
     title.innerText = type === 'text' ? 'Edit Sign Text' : 'Edit Object Script';
     tileKey = key;
     callbackFunction = callback;
+    onRequestClose = requestClose;
     editingSignText = type === 'text';
     createEditor();
     editorView.dispatch({

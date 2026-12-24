@@ -77,7 +77,14 @@
                     <span class="fieldText">Color</span>
                 </div>
                 <div class="fieldRow"><span class="valueBox" id="currentSprite">1</span><span class="imageBox"
-                        id="currentSpriteImage"> </span><span class="fieldText">Current<br> Sprite</span></div>
+                        id="currentSpriteImage"> </span><span class="fieldText">Current<br> Sprite</span>&nbsp;
+                    <div class="tooltip-wrapper">
+                        <button class="material-symbols-outlined" id="spriteGalleryButton">grid_view</button>
+                        <span class="custom-tooltip"><span class="tooltip-key">V</span> <span class="tooltip-desc">-
+                                Sprite Gallery</span></span>
+                    </div>
+                    <span class="fieldText">Sprite<br>Gallery</span>
+                </div>
                 <div class="fieldRow"><span class="colorBox" id="colorBoxDark">D </span>
                     <div class="tooltip-wrapper">
                         <button class="material-symbols-outlined" id="swapButton">swap_horiz</button>
@@ -133,29 +140,29 @@
                 </div>
                 <div class="fieldRow">
                     <div class="modeButtonGroup">
-                        <div class="tooltip-wrapper" style="flex: 1;">
+                        <div class="tooltip-wrapper" style="">
                             <button class="modeButton" id="modeButtonDraw">Draw</button>
                             <span class="custom-tooltip"><span class="tooltip-key">D</span> <span class="tooltip-desc">-
                                     Place or remove tiles</span></span>
                         </div>
-                        <div class="tooltip-wrapper" style="flex: 1;">
+                        <div class="tooltip-wrapper" style="">
                             <button class="modeButton" id="modeButtonFill">Fill</button>
                             <span class="custom-tooltip"><span class="tooltip-key">F</span> <span class="tooltip-desc">-
                                     Flood fill area</span></span>
                         </div>
-                        <div class="tooltip-wrapper" style="flex: 1;">
+                        <div class="tooltip-wrapper" style="">
                             <button class="modeButton" id="modeButtonPaint">Paint</button>
                             <span class="custom-tooltip"><span class="tooltip-key">Tab</span> <span
                                     class="tooltip-desc">- Continuous painting</span></span>
                         </div>
-                        <div class="tooltip-wrapper" style="flex: 1;">
+                        <div class="tooltip-wrapper" style="">
                             <button class="modeButton" id="modeButtonLighten">Lighten</button>
                             <span class="custom-tooltip"><span class="tooltip-key">/</span> <span class="tooltip-desc">-
                                     Lighten colors</span><br><span class="tooltip-desc">Use </span><span
                                     class="tooltip-key">[ ]</span> <span class="tooltip-desc">to adjust
                                     intensity</span></span>
                         </div>
-                        <div class="tooltip-wrapper" style="flex: 1;">
+                        <div class="tooltip-wrapper" style="">
                             <button class="modeButton" id="modeButtonDarken">Darken</button>
                             <span class="custom-tooltip"><span class="tooltip-key">*</span> <span class="tooltip-desc">-
                                     Darken colors</span><br><span class="tooltip-desc">Use </span><span
@@ -197,8 +204,21 @@
                 <div class="lowToleranceToolbar spriteEditorToolbar">
                     <div class="fieldContainer">
 
-                        <div class="fieldRow"><span class="valueBox" id="spriteEditorCurrentSprite">1</span><span
-                                class="imageBox" id="spriteEditorCurrentSpriteImage">
+                        <div class="fieldRow">
+                            <div class="tooltip-wrapper">
+                                <button class="material-symbols-outlined valueBoxArrowLeft"
+                                    id="spriteEditorPreviousSprite">arrow_left</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">-</span><span
+                                        class="tooltip-desc"> - Previous sprite</span></span>
+                            </div>
+                            <span class="valueBoxAdjust" id="spriteEditorCurrentSprite">1</span>
+                            <div class="tooltip-wrapper">
+                                <button class="material-symbols-outlined valueBoxArrowRight"
+                                    id="spriteEditorNextSprite">arrow_right</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">+</span><span
+                                        class="tooltip-desc"> - Next sprite</span></span>
+                            </div>
+                            <span class="imageBox" id="spriteEditorCurrentSpriteImage">
                                 <canvas class="spriteEditorPreviewCanvas" id="spritePreviewCanvas" width="32"
                                     height="32"></canvas>
                             </span>
@@ -207,96 +227,176 @@
                     </div>
                     <div class="fieldRow">
                         <div class="spriteButtonGroup">
-                            <button class="spriteButton modeButton modeButton-active" id="spriteButtonDark"
-                                type="button">Dark</button>
-                            <button class="spriteButton modeButton" id="spriteButtonLight" type="button">Light</button>
-                        </div>
-                    </div>
-                    <div class="fieldRow"><span class="divider">░░░░░░░░░░░░░░░░░░░</span></div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
                             <div class="tooltip-wrapper">
-                                <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonCopy"
-                                    type="button">content_copy</button>
-                                <span class="custom-tooltip"><span class="tooltip-key">Crtl+C</span> <span class="tooltip-desc"> - Copy Sprite</span></span>
+                                <button class="spriteButton modeButton modeButton-active" id="spriteButtonDark"
+                                    type="button">Dark</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">1</span><span
+                                        class="tooltip-desc"> - Select dark color</span></span>
                             </div>
                             <div class="tooltip-wrapper">
-                                <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonPaste" type="button">content_paste</button>
-                                <span class="custom-tooltip"><span class="tooltip-key">Crtl+V</span> <span class="tooltip-desc"> - Paste Sprite</span></span>
+                                <button class="spriteButton modeButton" id="spriteButtonLight"
+                                    type="button">Light</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">2</span><span
+                                        class="tooltip-desc"> - Select light color</span></span>
                             </div>
 
+                            <div class="tooltip-wrapper">
+                            <button class="material-symbols-outlined spriteButton drawModeButton modeButton-active"
+                                id="spriteButtonDraw" type="button" aria-label="Draw mode"
+                                aria-pressed="true">draw</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">D</span><span
+                                        class="tooltip-desc"> - Select draw mode</span></span>
+                                </div>
+                            <div class="tooltip-wrapper">
+                                <button class="material-symbols-outlined spriteButton drawModeButton" id="spriteButtonFill"
+                                    type="button" aria-label="Fill mode" aria-pressed="false">format_color_fill</button>
+                                <span class="custom-tooltip"><span class="tooltip-key">F</span><span
+                                        class="tooltip-desc"> - Select fill mode</span></span>
+                            </div>
+                    </div>
+                </div>
+                <div class="fieldRow"><span class="divider">░░░░░░░░░░░░░░░░░░░░░░░░</span></div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
+                            <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonCopy"
+                                type="button">content_copy</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Ctrl+C</span> <span
+                                    class="tooltip-desc"> - Copy Sprite</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
+                            <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonPaste"
+                                type="button">content_paste</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Ctrl+V</span> <span
+                                    class="tooltip-desc"> - Paste Sprite</span></span>
+                        </div>
+
+                    </div>
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
+                            <button class="spriteButton spriteButtonActions" id="spriteButtonFlipX" type="button">
+                                <span class="material-symbols-outlined">flip</span><span
+                                    class="material-symbols-outlined">swap_horiz</span></button>
+                            <span class="custom-tooltip"><span class="tooltip-key">M</span> <span class="tooltip-desc">
+                                    - Flip Sprite Horizontally</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
+                            <button class="spriteButton spriteButtonActions" id="spriteButtonFlipY" type="button">
+                                <span class="material-symbols-outlined">flip</span><span
+                                    class="material-symbols-outlined">swap_vert</span></button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Ctrl+M</span> <span
+                                    class="tooltip-desc"> - Flip Sprite Vertically</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
-                            <button class="spriteButton spriteButtonActions" id="spriteButtonFlipX" type="button">Flip
-                                X</button>
-                            <button class="spriteButton spriteButtonActions" id="spriteButtonFlipY" type="button">Flip
-                                Y</button>
-                        </div>
-                    </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonRotateL"
                                 type="button">rotate_left</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">[</span><span class="tooltip-desc"> -
+                                    Rotate left CCW</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonRotateR"
                                 type="button">rotate_right</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">]</span><span class="tooltip-desc"> -
+                                    Rotate right CW</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
+                            <button class="spriteButton spriteButtonActions" id="spriteButtonDelDark" type="button">Del
+                                Dark</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Shift+1 (!)</span><span
+                                    class="tooltip-desc"> - Delete dark pixels</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
                             <button class="spriteButton spriteButtonActions" id="spriteButtonInvert"
                                 type="button">Invert</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">I</span><span class="tooltip-desc"> -
+                                    Invert colors</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
+                            <button class="spriteButton spriteButtonActions" id="spriteButtonDelLight" type="button">Del
+                                Light</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Shift+2 (@)</span><span
+                                    class="tooltip-desc"> - Delete light pixels</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
-                            <button class="spriteButton spriteButtonActions" id="spriteButtonDelDark"
-                                type="button">Delete Dark</button>
-                            <button class="spriteButton spriteButtonActions" id="spriteButtonDelLight"
-                                type="button">Delete Light</button>
-                        </div>
-                    </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonUndo"
                                 type="button">undo</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Ctrl+Z</span><span
+                                    class="tooltip-desc"> - Undo</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonRedo"
                                 type="button">redo</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Ctrl+Y</span><span
+                                    class="tooltip-desc"> - Redo</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonClear"
                                 type="button">delete</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">Del</span><span class="tooltip-desc">
+                                    - Clear sprite</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow"><span class="divider">░░░░░░░░░░░░░░░░░░░</span></div>
+                </div>
+                <div class="fieldRow"><span class="divider">░░░░░░░░░░░░░░░░░░░░░░░░</span></div>
 
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonNUP"
                                 type="button">arrow_drop_up</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">↑</span><span class="tooltip-desc"> -
+                                    Nudge up (or Numpad 8)</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonNLEFT"
                                 type="button">arrow_left</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">←</span><span class="tooltip-desc"> -
+                                    Nudge left (or Numpad 4)</span></span>
+                        </div>
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonNRIGHT"
                                 type="button">arrow_right</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">→</span><span class="tooltip-desc"> -
+                                    Nudge right (or Numpad 6)</span></span>
                         </div>
                     </div>
-                    <div class="fieldRow">
-                        <div class="spriteButtonGroup">
+                </div>
+                <div class="fieldRow">
+                    <div class="spriteButtonGroup">
+                        <div class="tooltip-wrapper">
                             <button class="material-symbols-outlined spriteButtonActions" id="spriteButtonNDOWN"
                                 type="button">arrow_drop_down</button>
+                            <span class="custom-tooltip"><span class="tooltip-key">↓</span><span class="tooltip-desc"> -
+                                    Nudge down (or Numpad 2)</span></span>
                         </div>
                     </div>
-
                 </div>
+
             </div>
         </div>
+    </div>
     </div>
 
     <div class="paletteContainer" id="paletteContainer">
@@ -360,17 +460,19 @@
             <div class="board-info-row">
                 <label>Player start (x, y, layer)</label>
                 <div class="board-info-inline">
-                    <input class="inputField" type="number" min="0" id="boardInfoStartX" />
-                    <input class="inputField" type="number" min="0" id="boardInfoStartY" />
-                    <input class="inputField" type="number" min="1" max="3" id="boardInfoStartLayer" />
+                    <input class="inputField" type="number" min="0" disabled id="boardInfoStartX" />
+                    <input class="inputField" type="number" min="0" disabled id="boardInfoStartY" />
+                    <input class="inputField" type="number" min="1" max="3" disabled id="boardInfoStartLayer" />
                 </div>
             </div>
             <div class="board-info-row board-info-checkboxes">
                 <label><input type="checkbox" id="boardInfoReenter" /> Re-enter when hurt</label>
-                <label><input type="checkbox" id="boardInfoDark" /> Dark</label>
+                <label><input type="checkbox" id="boardInfoDark" /> Dark</label> <!-- NOT IMPLEMENTED -->
                 <label><input type="checkbox" id="boardInfoNight" /> Night mode</label>
                 <label><input type="checkbox" id="boardInfoLocked" /> Player locked</label>
                 <label><input type="checkbox" id="boardInfoCanAttack" /> Player can attack</label>
+                <label><input type="checkbox" id="boardInfoCanReset" /> Board can be reset</label> <!-- NOT IMPLEMENTED -->
+                <label><input type="checkbox" id="boardInfoCanSave" /> Player can save</label> <!-- NOT IMPLEMENTED -->
             </div>
             <div class="board-info-row board-info-links">
                 <label>Linked boards</label>
@@ -452,6 +554,20 @@
     <div class="pushType" id="pushType">
         <button class="material-symbols-outlined popup-close-btn" id="pushTypeClose" title="Close (Esc)">close</button>
     </div>
+    <div class="keyDoorConfig" id="keyDoorConfig" role="dialog" aria-modal="true" aria-labelledby="keyDoorTitle">
+        <button class="material-symbols-outlined popup-close-btn" id="keyDoorClose" title="Close (Esc)">close</button>
+        <strong id="keyDoorTitle">Configure Key</strong>
+        <label for="keyDoorType">Key type
+            <select id="keyDoorType"></select>
+        </label>
+        <label id="keyDoorMessageRow" for="keyDoorMessage">Locked message
+            <textarea id="keyDoorMessage" rows="3" maxlength="240"></textarea>
+        </label>
+        <div class="keyDoorConfig-actions">
+            <button type="button" id="keyDoorConfirm">Place Key</button>
+            <button type="button" id="keyDoorCancel">Cancel</button>
+        </div>
+    </div>
 
     <div class="boardSelect" id="boardSelect">
         <p><strong>Select Board</strong></p>
@@ -467,6 +583,23 @@
     </div>
     <div class="selectSprite" id="selectSpriteBox">
         <p><strong>Select Sprite</strong></p>
+        <div class="sprite-picker-colors" id="spritePickerColors" hidden>
+            <div class="sprite-picker-color-inputs">
+                <label>
+                    Dark
+                    <input id="spritePickerDarkColor" type="color" value="#000000">
+                </label>
+                <label>
+                    Light
+                    <input id="spritePickerLightColor" type="color" value="#ffffff">
+                </label>
+            </div>
+            <div class="sprite-picker-recent">
+                <span>Recent colors</span>
+                <div id="spritePickerRecentColors" class="sprite-picker-recent-list" role="group"
+                    aria-label="Recent colors"></div>
+            </div>
+        </div>
         <div id="spriteGallery" class="sprite-gallery"></div>
         <div class="sprite-gallery-footer">
             <output id="spriteHoverIndex" class="sprite-hover-index">Hover a sprite to see its index</output>
@@ -478,6 +611,41 @@
         </div>
         <button class="material-symbols-outlined popup-close-btn" id="selectSpriteClose"
             title="Close (Esc)">close</button>
+    </div>
+    <div class="animationEditor" id="animationEditor" role="dialog" aria-modal="true"
+        aria-labelledby="animationEditorTitle">
+        <button class="material-symbols-outlined popup-close-btn" id="animationEditorClose"
+            title="Close (Esc)">close</button>
+        <div class="animation-editor-header">
+            <strong id="animationEditorTitle">Sprite Animations Editor</strong>
+            <button type="button" class="animation-primary-button" id="animationAddSequence">
+                <span class="material-symbols-outlined">add</span> New Animation
+            </button>
+        </div>
+        <div class="animation-preview-bar">
+            <div class="animation-preview-wrap">
+                <canvas id="animationPreviewCanvas" width="32" height="32"></canvas>
+            </div>
+            <div class="animation-preview-meta">
+                <div id="animationPreviewLabel">Select play on an animation to preview</div>
+                <div class="animation-preview-controls">
+                    <label for="animationFpsInput">FPS</label>
+                    <input class="inputField" type="number" id="animationFpsInput" value="6" min="1" max="60">
+                    <label for="animationPlaybackMode">Playback</label>
+                    <select class="inputField" id="animationPlaybackMode">
+                        <option value="forward">Forward</option>
+                        <option value="backward">Backward</option>
+                        <option value="pingpong">PingPong</option>
+                        <option value="shuffle">Shuffle</option>
+                    </select>
+                    <output id="animationFrameCounter">Frame: - / -</output>
+                </div>
+            </div>
+        </div>
+        <div class="animation-sequence-list" id="animationSequenceList"></div>
+        <div class="animation-editor-footer">
+            <button type="button" class="animation-primary-button" id="animationDone">Done</button>
+        </div>
     </div>
     <div class="extraTiles" id="extraTerrain">
         <p><span class="char">■</span><strong>Terrain</strong></p>
@@ -501,8 +669,8 @@
         <ul id="extraTilesList">
             <li><span>C</span>Coin</li><span class="fieldText">Standard currency item.</span>
             <li><span>A</span>Ammo</li><span class="fieldText">Standard ammo item.</span>
-            <li><span>K</span>Key</li><span class="fieldText">Key for unlocking same color door.</span>
-            <li><span>D</span>Door</li><span class="fieldText">Standard door item. Can be opened by player.</span>
+            <li><span>K</span>Key</li><span class="fieldText">Collectible key for doors of the same subtype.</span>
+            <li><span>D</span>Door</li><span class="fieldText">Blocks movement until opened with a matching key.</span>
             <li><span>P</span>Passage</li><span class="fieldText">Move to another board. Use same color to dictate
                 where player appears.</span>
             <li><span>I</span>Sign</li><span class="fieldText">Enter text to display when touched. Use &lt;page&gt;

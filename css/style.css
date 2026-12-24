@@ -11,6 +11,7 @@
   --surface-background: #131313;
   --input-background: #f0f0f0;
   --input-background-light: #fff;
+  --input-background-dark: #ddd;
   --input-text: #222;
   --input-text-dark: #131313;
   --accent-color: #ffc800;
@@ -220,6 +221,7 @@ h3 {
   right: 0;
   width: 320px;
   height: 800px;
+  border-radius: 0 4px 4px 0;
 }
 
 .lowToleranceToolbar .overlay {
@@ -269,6 +271,7 @@ h3 {
   margin: 8px 0;
 }
 
+.lowToleranceToolbar .valueBoxAdjust,
 .lowToleranceToolbar .valueBox {
   background-color: var(--surface-background);
   width: 24px;
@@ -279,13 +282,34 @@ h3 {
   line-height: 2;
 }
 
+.lowToleranceToolbar .valueBoxAdjust {
+  margin-right: 0;
+}
+
 .lowToleranceToolbar .valueBox.valueText {
   width: auto;
 }
 
+.lowToleranceToolbar .valueBoxArrowLeft,
+.lowToleranceToolbar .valueBoxArrowRight {
+  background-color: var(--surface-background);
+  color: var(--accent-color);
+  padding: 1px 4px;
+  text-align: center;
+}
+
+.lowToleranceToolbar .valueBoxArrowRight:hover,
+.lowToleranceToolbar .valueBoxArrowLeft:hover {
+  color: var(--text-primary);
+}
+
+.lowToleranceToolbar .valueBoxArrowLeft {
+  margin-right: 0px !important;
+}
+
 .lowToleranceToolbar .modeButtonGroup {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(80px, 0.1fr));
   gap: 8px 0;
   margin-right: 8px;
   width: 100%;
@@ -887,7 +911,9 @@ li.scroll-box-line:last-child {
 .selectSprite,
 .boardSelect,
 .pushType,
-.selectAmount {
+.selectAmount,
+.keyDoorConfig,
+.animationEditor {
   box-sizing: border-box;
   position: absolute;
   top: var(--popup-top);
@@ -915,8 +941,8 @@ li.scroll-box-line:last-child {
   position: relative;
   top: 0;
   right: auto;
-  width: 168px;
-  height: 520px;
+  width: 208px;
+  height: 514px;
   margin: 0;
   padding: 8px;
   box-sizing: border-box;
@@ -938,6 +964,18 @@ li.scroll-box-line:last-child {
   justify-content: center;
 }
 
+.spriteEditorToolbar .spriteButtonGroup > .tooltip-wrapper:last-child .custom-tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.spriteEditorToolbar .spriteButtonGroup > .tooltip-wrapper:last-child .custom-tooltip::after {
+  left: auto;
+  right: calc(50% - 5px);
+  margin-left: 0;
+}
+
 .spriteEditorToolbar .spriteButton {
   flex: 1 1 0;
   height: 32px;
@@ -951,6 +989,15 @@ li.scroll-box-line:last-child {
   font-weight: 600;
   padding: 0 8px;
   box-sizing: border-box;
+}
+
+.spriteEditorToolbar .drawModeButton {
+  flex: 0 0 32px;
+  width: 32px;
+  padding: 0;
+  font-family: "Material Symbols Outlined";
+  font-size: 24px;
+  font-weight: 100;
 }
 
 .spriteEditorToolbar .spriteButton:hover {
@@ -975,6 +1022,16 @@ li.scroll-box-line:last-child {
   background-color: #b4b4b6;
   color: var(--text-primary);
   box-shadow: inset 1px 1px 2px #2e4675, inset -1px -1px 2px #2e4675;
+}
+
+.spriteEditorToolbar .spriteButtonActions:hover {
+  background-color: var(--toolbar-button-hover-background);
+  box-shadow: 1px 1px 2px #2e4675, -1px -1px 2px #2e4675;
+}
+
+.spriteEditorToolbar .spriteButtonSpacer {
+  flex: 1;
+  flex-grow: 1;
 }
 
 .spriteEditorToolbar #spriteEditorCurrentSpriteImage {
@@ -1080,6 +1137,11 @@ li.scroll-box-line:last-child {
   border: none;
 }
 
+.boardInfoBox input:disabled {
+  background-color: var(--input-background-dark);
+  color: var(--text-muted);
+}
+
 .boardInfoBox select {
   height: 38px;
   line-height: 1.2;
@@ -1102,7 +1164,7 @@ li.scroll-box-line:last-child {
   display: none;
   flex-direction: column;
   align-items: flex-start;
-  width: min(420px, calc(100% - 48px));
+  width: min(580px, calc(100% - 48px));
   max-height: 70vh;
   padding: 48px 56px;
   color: #fff;
@@ -1151,7 +1213,7 @@ li.scroll-box-line:last-child {
   background: var(--input-background);
   border: none;
   box-sizing: border-box;
-  width: 100%;
+  width: 60%;
 }
 
 .audio-import-submit {
@@ -1260,7 +1322,7 @@ li.scroll-box-line:last-child {
   justify-content: center;
   align-items: center;
   height: 100px;
-  border: 2px solid #fff;
+  border: 1px solid #333;
   min-width: 100px;
   margin: 0 10px;
   text-align: center;
@@ -1285,7 +1347,7 @@ li.scroll-box-line:last-child {
 
 .paletteRecentContainer {
   display: flex;
-  border: 2px solid #fff;
+  border: 1px solid #333;
   margin-bottom: 16px;
 }
 
@@ -1436,6 +1498,10 @@ select#presetPaletteSelect {
   margin-left: 10px;
 }
 
+.boardList ol:focus {
+  outline: none;
+}
+
 .boardList li {
   border-bottom: 2px solid #eee;
   line-height: 1.5;
@@ -1483,7 +1549,8 @@ select#presetPaletteSelect {
 }
 
 .pushType,
-.selectAmount {
+.selectAmount,
+.keyDoorConfig {
   display: none;
   /* Hidden initially */
   flex-direction: column;
@@ -1494,7 +1561,8 @@ select#presetPaletteSelect {
 }
 
 .pushType .inputField,
-.selectAmount .inputField {
+.selectAmount .inputField,
+.keyDoorConfig .inputField {
   color: var(--input-text);
   font-size: 16px;
   font-weight: 600;
@@ -1514,6 +1582,324 @@ select#presetPaletteSelect {
   background-color: var(--accent-color);
   color: var(--input-text);
   box-shadow: 0px 0px 10px 0px rgba(0, 0, 0, 0.5);
+}
+
+.push-type-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  margin-top: 8px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.push-type-option input[type="radio"] {
+  appearance: none;
+  display: grid;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  place-content: center;
+  border: 1px solid #888;
+  border-radius: 3px;
+  background: var(--input-background);
+  cursor: pointer;
+}
+
+.push-type-option input[type="radio"]::after {
+  width: 5px;
+  height: 9px;
+  border: solid var(--input-text);
+  border-width: 0 2px 2px 0;
+  content: "";
+  opacity: 0;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.push-type-option input[type="radio"]:checked::after {
+  opacity: 1;
+}
+
+.push-type-option input[type="radio"]:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.keyDoorConfig {
+  width: min(35%, 420px);
+  color: var(--text-primary);
+}
+
+.animationEditor {
+  display: none;
+  position: fixed;
+  top: var(--popup-top);
+  left: 50%;
+  transform: translateX(-50%);
+  flex-direction: column;
+  width: min(88vw, 940px);
+  max-height: calc(100vh - 48px);
+  padding: 48px 32px 24px;
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+.animation-editor-header,
+.animation-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.animation-editor-header {
+  padding-bottom: 12px;
+}
+
+.animation-editor-header h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.animation-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background-color: var(--surface-background);
+  border: 1px solid #333;
+}
+
+.animation-preview-wrap {
+  display: grid;
+  place-items: center;
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  background-color: var(--input-background-dark);
+  background-image:
+    linear-gradient(45deg, #aaa 25%, transparent 25%, transparent 75%, #aaa 75%),
+    linear-gradient(45deg, #aaa 25%, transparent 25%, transparent 75%, #aaa 75%);
+  background-position: 0 0, 8px 8px;
+  background-size: 16px 16px;
+}
+
+.animation-preview-wrap canvas,
+.animation-frame canvas {
+  image-rendering: pixelated;
+}
+
+.animation-preview-wrap canvas {
+  width: 64px;
+  height: 64px;
+}
+
+.animation-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.animation-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.animation-preview-controls input,
+.animation-preview-controls select {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 8px 0;
+  height: 32px;
+  color: var(--input-text);
+  background-color: var(--input-background);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+
+.animation-preview-controls input {
+  width: 64px;
+}
+
+.animation-preview-controls select {
+  width: auto;
+  min-width: 116px;
+}
+
+.animation-sequence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 80px;
+  max-height: 48vh;
+  padding: 12px 0;
+  overflow-y: auto;
+}
+
+.animation-sequence-row {
+  display: grid;
+  grid-template-columns: 44px 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid #333;
+}
+
+.animation-sequence-row.playing {
+  border-color: var(--accent-color);
+}
+
+.animation-sequence-id {
+  color: var(--text-secondary);
+  font-family: "Fira Code", monospace;
+  font-size: 13px;
+}
+
+.animation-frame-track {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px 2px;
+}
+
+.animationEditor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  color: var(--text-primary);
+
+  background-color: var(--popup-background-image);
+  /*background-color: var(--toolbar-button-background);*/
+  /*border: 1px solid rgba(255, 255, 255, 0.16);*/
+  cursor: pointer;
+}
+
+.animationEditor button:hover:not(:disabled) {
+  background-color: var(--toolbar-button-hover-background);
+}
+
+.animationEditor button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.animation-icon-button {
+  width: 32px;
+  padding: 0;
+  font-family: "Material Symbols Outlined";
+  font-size: 20px;
+}
+
+.animation-icon-button.animation-play-button {
+  color: #6cf;
+}
+
+.animation-icon-button.animation-delete-button {
+  color: #e55;
+}
+
+.animation-frame {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  min-height: 42px !important;
+  padding: 3px;
+}
+
+.animation-frame.active-frame {
+  outline: 2px solid var(--accent-color);
+}
+
+.animation-frame canvas {
+  width: 32px;
+  height: 32px;
+}
+
+.animation-step-button {
+  flex: 0 0 28px;
+  width: 28px;
+  font-size: 20px;
+}
+
+.animation-delete-button:hover:not(:disabled) {
+  background-color: #9c3434;
+}
+
+.animation-primary-button {
+  gap: 6px;
+  padding: 6px 12px;
+  background-color: var(--input-background) !important;
+  color: var(--input-text-dark) !important;
+  font-weight: 600;
+}
+
+.animation-primary-button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.animation-editor-footer {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #333;
+}
+
+.animationEditor [hidden] {
+  display: none !important;
+}
+
+.keyDoorConfig label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.keyDoorConfig [hidden] {
+  display: none;
+}
+
+.keyDoorConfig select,
+.keyDoorConfig textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  color: var(--input-text);
+  background: var(--input-background);
+  border: 1px solid #777;
+  font: inherit;
+}
+
+.keyDoorConfig textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+.keyDoorConfig-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.keyDoorConfig-actions button {
+  flex: 1;
+  min-height: 36px;
+  color: var(--input-text);
+  background: var(--input-background);
+  border: 1px solid #777;
+  cursor: pointer;
+}
+
+.keyDoorConfig-actions button:hover {
+  background-color: var(--accent-color);
 }
 
 .extraTiles {
@@ -1614,14 +2000,78 @@ select#presetPaletteSelect {
   justify-content: center;
   align-items: center;
   border: 1px solid #ddd;
-  background-color: var(--input-background-light);
+  padding: 0;
+  background-color: var(--input-background-dark);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.selectSprite .sprite-item.selected {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
 }
 
 .selectSprite .sprite-item:hover {
   transform: scale(1.1);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.sprite-picker-colors:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.sprite-picker-color-inputs,
+.sprite-picker-recent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprite-picker-color-inputs label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprite-picker-colors input[type="color"] {
+  width: 36px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid #aaa;
+  background: var(--input-background);
+  cursor: pointer;
+}
+
+.sprite-picker-recent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sprite-picker-recent-pair {
+  display: flex;
+  gap: 2px;
+}
+
+.sprite-picker-recent-pair button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #aaa;
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  text-shadow: 0 1px 2px #000;
+  cursor: pointer;
+}
+
+.sprite-picker-recent-empty {
+  color: var(--text-primary);
+  font-size: 12px;
 }
 
 .sprite-gallery-footer {
@@ -1647,7 +2097,7 @@ select#presetPaletteSelect {
 }
 
 .lowToleranceCanvas {
-  border-radius: 4px;
+  border-radius: 4px 0 0 4px;
 }
 
 .popup-close-btn {
@@ -1667,27 +2117,28 @@ select#presetPaletteSelect {
     box-shadow: none !important;
 }
 
-/*
-.editorTextContent .syntax-command {
-  color: #9fd3bb;
-}
+.playCanvas {
+  --s: 100px; /* control the size */
+  --c1: #ff8afc;
+  --c2: #1b1b3a;
 
-.editorTextContent .syntax-mixin {
-  color: #e4a86b;
+  --_g: var(--c2) 6% 14%, var(--c1) 16% 24%, var(--c2) 26% 34%,
+    var(--c1) 36% 44%, var(--c2) 46% 54%, var(--c1) 56% 64%, var(--c2) 66% 74%,
+    var(--c1) 76% 84%, var(--c2) 86% 94%;
+  background: radial-gradient(
+      100% 100% at 100% 0,
+      var(--c1) 4%,
+      var(--_g),
+      #0008 96%,
+      #0000
+    ),
+    radial-gradient(
+        100% 100% at 0 100%,
+        #0000,
+        #0008 4%,
+        var(--_g),
+        var(--c1) 96%
+      )
+      var(--c1);
+  background-size: var(--s) var(--s);
 }
-
-.editorTextContent .syntax-name {
-  color: #d8a0df;
-}
-
-.editorTextContent .syntax-label {
-  color: #e4c07a;
-}
-
-.editorTextContent .syntax-variable {
-  color: #76d6c9;
-}
-
-.editorTextContent .syntax-number {
-  color: #91b7f4;
-}*/

@@ -2,7 +2,7 @@ import { loadCombinedData, loadWorld, loadLtz } from './file.js';
 import { getDataFromSheet, getSpriteSheet, replaceSpriteSheet } from './sprite-sheet.js';
 import { drawSprite, drawPlayerSprite, drawSpriteImage, getSprite } from './sprite.js';
 import { createBullet, deactivateAllBullets, weaponDefinitions } from './weapons.js';
-import { defaultPlayerStats } from './player-stats.js';
+import { addKeyToStats, consumeKeyFromStats, defaultPlayerStats, normalizeKeyType } from './player-stats.js';
 import { parseHexColor, loadObjectsFromGameData, createBoardScriptObject, resolveLabel, convertDirections, adjustStat, calculateSeekDirection, calculateBulletPosition, worldSaveData, scriptMixins, defaultStatusMessageStyle, messageStylePresets, evaluateIfCondition, resolveNumericArg, resolveLetValue, RESERVED_FLAG_WORDS, defaultDialogStyle, validTypes } from './object-functions.js';
 import { startTileAnimation, updateAnimations } from './animations.js';
 import {
@@ -83,6 +83,8 @@ let worldBoardObjects = {};           // Stores board script actors for all boar
 let boardScriptObject = null;        // Board script actor for the active board
 let worldPassages = {};              // Stores passages for all boards
 let worldData = {};                  // Stores world-level settings
+// Retained from the world file for future animation playback support.
+let animationSettings = { definitions: [], fps: 6, playbackMode: 'forward' };
 
 // Player variables
 let player = structuredClone(defaultPlayerStats); // Player object
@@ -1793,6 +1795,8 @@ function showScrollBox(lines, object = null) {
     let currentIndex = 0;
     let closing = false;
     let closeTimer = null;
+    const navigationKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const blockedNavigationKeys = new Set(navigationKeys.filter(key => keys[key]));
 
     function setCurrent(index) {
         currentIndex = Math.max(0, Math.min(rowElements.length - 1, index));
@@ -1862,6 +1866,7 @@ function showScrollBox(lines, object = null) {
         gamePaused = false;
         panel.removeEventListener('transitionend', handlePanelTransitionEnd);
         content.removeEventListener('keydown', handleKeydown);
+        document.removeEventListener('keyup', handleKeyup);
         scrollBox.removeEventListener('click', handleOverlayClick);
         if (closeTimer !== null) clearTimeout(closeTimer);
         document.getElementById('lowToleranceCanvas')?.focus({ preventScroll: true });
@@ -1904,6 +1909,13 @@ function showScrollBox(lines, object = null) {
             return;
         }
 
+        if (blockedNavigationKeys.size > 0 && navigationKeys.includes(event.key)) {
+            blockedNavigationKeys.add(event.key);
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
+
         event.preventDefault();
         event.stopPropagation();
 
@@ -1916,6 +1928,10 @@ function showScrollBox(lines, object = null) {
         } else if (event.key === 'Escape') {
             cleanupScrollBox();
         }
+    }
+
+    function handleKeyup(event) {
+        blockedNavigationKeys.delete(event.key);
     }
 
     function followCurrentLink() {
@@ -1968,6 +1984,7 @@ function showScrollBox(lines, object = null) {
     scrollBox.classList.remove('is-open');
     renderScrollBox(lines);
     content.addEventListener('keydown', handleKeydown);
+    document.addEventListener('keyup', handleKeyup);
     scrollBox.addEventListener('click', handleOverlayClick);
     content.focus({ preventScroll: true });
     scrollBox.getBoundingClientRect();
@@ -2135,12 +2152,19 @@ function showStatusMessage(message, duration = defaultStatusMessageStyle.duratio
     // Set message text (use textContent to avoid HTML injection)
     el.textContent = resolved;
 
-    // Clear previous timeout and set hide timer
     clearTimeout(el._timeout);
     const hideAfter = (duration !== undefined && duration !== null) ? Number(duration) : s.duration;
+    el._statusMessageActive = true;
     el._timeout = setTimeout(() => {
         el.style.display = 'none';
+        el._statusMessageActive = false;
     }, isNaN(hideAfter) ? defaultStatusMessageStyle.duration : hideAfter);
+}
+
+function showCollisionStatusMessage(message) {
+    const currentMessage = document.getElementById('status-message');
+    if (currentMessage && currentMessage._statusMessageActive) return;
+    showStatusMessage(message);
 }
 
 // Reset all objects' message styles to default
@@ -2586,6 +2610,18 @@ function isAlignedWithTile(object) {
     return isAlignedX && isAlignedY;
 }
 
+function collectPlayerKey(sprite) {
+    const collected = addKeyToStats(
+        player.stats,
+        sprite.data?.keyType,
+        sprite.data?.value || 1
+    );
+    console.log(
+        `Collected ${collected.keyType} key. ${collected.typeCount} ${collected.keyType} key(s); ` +
+        `total keys: ${collected.total}`
+    );
+}
+
 function canMoveTo(x, y, object = player) {
     // Hard bounds check: if out of current board, treat as blocked so edge logic can handle it
     if (object.type === 'player' || object.type === 'object' || object.type === 'bullet') {
@@ -2761,13 +2797,27 @@ function canMoveTo(x, y, object = player) {
                     console.log(`Collected ammo. Total ammo: ${player.stats.ammo}`);
                 }
                 if (sprite.type === 'key') {
-                    player.stats.keys += sprite.data?.value || 1;
-                    console.log(`Collected key. Total keys: ${player.stats.keys}`);
+                    collectPlayerKey(sprite);
                 }
                 delete placedSprites[key];
                 updateTile(layer, objX, objY);
                 renderLayersToMainCanvas();
                 return true;
+            }
+            if (sprite.type === 'door' && object.type === 'player') {
+                const keyType = normalizeKeyType(sprite.data?.keyType);
+                if (consumeKeyFromStats(player.stats, keyType)) {
+                    delete placedSprites[key];
+                    updateTile(layer, objX, objY);
+                    renderLayersToMainCanvas();
+                    console.log(`Unlocked ${keyType} door.`);
+                    return false;
+                }
+
+                const message = String(sprite.data?.message || '').trim()
+                    || `The door is locked. It needs a ${keyType} key.`;
+                showCollisionStatusMessage(message);
+                return false;
             }
             if (
                 sprite.type === 'push' &&
@@ -2781,7 +2831,7 @@ function canMoveTo(x, y, object = player) {
                 // Allow bullet to pass through invisible tiles
                 return true; // Allow bullet to pass
             }
-            if (sprite.type === 'wall' || sprite.type === 'object' || sprite.type === 'break' || sprite.type === 'sign' || sprite.type === 'invisible') {
+            if (sprite.type === 'wall' || sprite.type === 'object' || sprite.type === 'break' || sprite.type === 'sign' || sprite.type === 'invisible' || sprite.type === 'door') {
                 if (sprite.id && object.id && sprite.id === object.id) {
                     console.log('Skipping self-collision for object id:', object.id);
                     continue;
@@ -3002,7 +3052,7 @@ function tryPushPlayer(startX, startY, direction, layer) {
         if (destSprite.type === 'coin' || destSprite.type === 'ammo' || destSprite.type === 'key') {
             if (destSprite.type === 'coin') player.stats.coin += destSprite.data?.value || 1;
             if (destSprite.type === 'ammo') player.stats.ammo += destSprite.data?.value || 1;
-            if (destSprite.type === 'key') player.stats.keys += destSprite.data?.value || 1;
+            if (destSprite.type === 'key') collectPlayerKey(destSprite);
             delete placedSprites[tileKey];
             updateTile(layer, tile.x, tile.y);
             shouldRender = true;
@@ -3017,7 +3067,7 @@ function tryPushPlayer(startX, startY, direction, layer) {
         }
 
         // Block on walls, objects, signs, breaks, invisible, etc.
-        if (destSprite.type === 'wall' || destSprite.type === 'object' || destSprite.type === 'break' || destSprite.type === 'sign' || destSprite.type === 'invisible') {
+        if (destSprite.type === 'wall' || destSprite.type === 'object' || destSprite.type === 'break' || destSprite.type === 'sign' || destSprite.type === 'invisible' || destSprite.type === 'door') {
             return false;
         }
     }
@@ -3295,6 +3345,7 @@ function handleLoadedGame(spriteSheetData, boardList, worldData, worldSettingsDa
     boards = boardList; // Load the board list
     world = worldData; // Load the world data
     worldData = worldSettingsData || {};
+    animationSettings = worldData.animations || { definitions: [], fps: 6, playbackMode: 'forward' };
     const savedBoardSettings = boardSettingsData || {};
     boardData = {}; // Reset board metadata
     boardEntryPositions = {};
@@ -3728,7 +3779,7 @@ canvas.addEventListener('mousedown', (event) => {
 
     const key = `${player.layer},${tileX},${tileY}`;
     const clickedSprite = placedSprites[key];
-    const blockingTypes = ['wall', 'object', 'break', 'sign', 'invisible', 'push'];
+    const blockingTypes = ['wall', 'object', 'break', 'sign', 'invisible', 'push', 'door'];
     const spriteKey = clickedSprite && blockingTypes.includes(clickedSprite.type) ? key : null;
 
     mouseNavigation = {

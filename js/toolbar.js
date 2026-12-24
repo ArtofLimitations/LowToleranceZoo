@@ -1,11 +1,9 @@
 import { getImageFromSheet, getDataFromSheet } from './sprite-sheet.js';
 import { createDataURL } from './sprite.js';
-import { pickColor, toolbarSwapColor } from './palette.js';
-import { editSprite } from './sprite-editor.js';
+import { toolbarSwapColor } from './palette.js';
 
 //const canvas = document.getElementById('lowToleranceCanvas');
 //const ctx = canvas.getContext('2d');
-const overlay = document.getElementById('overlay');
 const spriteValue = document.getElementById('currentSprite');
 const spriteImage = document.getElementById('currentSpriteImage');
 const darkColor = document.getElementById('colorBoxDark');
@@ -14,6 +12,7 @@ const spriteType = document.getElementById('spriteType');
 const swapColor = document.getElementById('swapButton');
 const paletteButton = document.getElementById('paletteButton');
 const spriteButton = document.getElementById('spriteButton');
+const galleryButton = document.getElementById('spriteGalleryButton');
 const layerButtons = [null, document.getElementById('layer1Button'), document.getElementById('layer2Button'), document.getElementById('layer3Button')];
 const layerOpacity = document.getElementById('3-opacity');
 const boardLayers = [null, document.getElementById('layer1'), document.getElementById('layer2'), document.getElementById('layer3')];
@@ -53,19 +52,15 @@ swapColor.onclick = () => {
 }
 
 paletteButton.onclick = () => {
-  removeMainEvents(); // remove main.js canvas events
-  overlay.style.display = 'block';
-  pickColor();
+  callbackFunction({ popup: 'palette' });
 }
 
 spriteButton.onclick = () => {
-  removeMainEvents(); // remove main.js canvas events
-  overlay.style.display = 'block';
-  editSprite(newCurrent, (newIndex) => {
-    // Notify main via toolbar callback
-    callbackFunction({ current: newIndex });
-    overlay.style.display = 'none';
-  });
+  callbackFunction({ popup: 'spriteEditor' });
+}
+
+galleryButton.onclick = () => {
+  callbackFunction({ popup: 'spriteGallery' });
 }
 
 boardLayers.forEach((element, index) => {
